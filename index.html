@@ -19,9 +19,9 @@ main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat
 .mod{position:absolute;display:flex;align-items:center;color:#262322;font-family:"Bahnschrift SemiBold SemiConden","Bahnschrift",sans-serif;font-weight:600;font-stretch:semi-condensed;font-variation-settings:"wght" 600,"wdth" 87.5;line-height:1;white-space:nowrap}
 /* petic: bucata curata din aceeasi carte, pusa peste textul tiparit */
 .patch{position:absolute;background-size:100cqw 100cqh;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
-.mod.num{top:89.4%;height:4.6%;width:10%;justify-content:center;font-size:4.4cqh}
-.mod.matk{left:14.8%}
-.mod.mhp{left:74.9%}
+/* cifrele se deseneaza pe aceeasi linie de baza ca cele tiparite, indiferent de font */
+.num,.num svg{position:absolute;inset:0;width:100%;height:100%}
+.num text{fill:#262322;font:600 45.8px "Bahnschrift SemiBold SemiConden","Bahnschrift",sans-serif;font-stretch:semi-condensed;font-variation-settings:"wght" 600,"wdth" 87.5;text-anchor:middle}
 .mod.ab{height:2.9%;font-size:2.8cqh}
 .mod.ab.l{left:16.2%}
 .mod.ab.r{right:16.2%}
@@ -202,7 +202,6 @@ button:disabled{opacity:.4;cursor:default}
 #cover input{background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:9px;font:inherit;font-size:18px;letter-spacing:4px;text-align:center;text-transform:uppercase;width:150px;min-width:0}
 #cover .code{font-size:34px;letter-spacing:8px;color:var(--gold);user-select:text}
 .cref{border-bottom:2px dotted;cursor:help;font-weight:600}
-#rotate{display:none}
 @supports (height:100dvh){
   :root{--ch:min(calc((100dvh - 2 * var(--peek) - 26px)/4),calc((100vw - 2 * var(--rw) - 4vw - 24px)/4.75))}
   body{height:100dvh;grid-template-rows:100dvh}
@@ -212,9 +211,6 @@ button:disabled{opacity:.4;cursor:default}
   body{-webkit-touch-callout:none;-webkit-user-select:none}
   img{-webkit-user-drag:none}
   button{touch-action:manipulation}
-}
-@media (pointer:coarse) and (orientation:portrait){
-  body:has(#cover[hidden]) #rotate{display:flex;position:fixed;inset:0;z-index:80;background:#0d0b12;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;color:var(--gold)}
 }
 @media (max-height:520px){
   :root{--peek:18px;--rw:min(clamp(120px,19vw,200px),36vh)}
@@ -285,7 +281,26 @@ button:disabled{opacity:.4;cursor:default}
   #mbar{top:83px}
   #log{top:111px}
 }
+#g{position:fixed;left:0;top:0;border:0;transform-origin:0 0}
 </style></head><body>
+<script>
+// telefon: jocul sta intr-un cadru pe care il intoarcem singuri in 16:9 cat timp joci, chiar daca telefonul e tinut drept
+if (top === self && matchMedia('(pointer: coarse)').matches) {
+  let land = false;
+  const fit = () => {
+    const g = document.getElementById('g'), w = innerWidth, h = innerHeight, turn = land && h > w;
+    g.style.width = (turn ? h : w) + 'px'; g.style.height = (turn ? w : h) + 'px';
+    g.style.transform = turn ? `translateX(${w}px) rotate(90deg)` : 'none';
+  };
+  addEventListener('message', e => {
+    const g = document.getElementById('g');
+    if (e.source === g.contentWindow && e.data && 'tektonLand' in e.data) { land = e.data.tektonLand; fit(); }
+  });
+  addEventListener('resize', fit);
+  document.write('<iframe id="g" allow="clipboard-write; web-share; fullscreen; autoplay" src="' + location.href.replace(/"/g, '%22') + '"></iframe><plaintext hidden>');
+  fit();
+}
+</script>
 <main id="board"></main>
 <div id="zoom" hidden><div class="bigcard"><img id="preview" src="back.jpg" alt=""><div id="bigface"></div></div><div id="info"></div></div><div id="side" hidden></div>
 <div id="log"></div>
@@ -297,7 +312,6 @@ button:disabled{opacity:.4;cursor:default}
 <button id="esc">Back</button>
 <div id="invite" hidden></div>
 <div id="mbar" hidden><button id="mb-rback" title="Round back">&lt;&lt;</button><button id="mb-tback" title="Turn back">&lt;</button><button id="mb-live" title="Back to the start position">&#8635;</button><button id="mb-tnext" title="Turn forward">&gt;</button><button id="mb-rnext" title="Round forward">&gt;&gt;</button></div>
-<div id="rotate">Turn your phone sideways to play</div>
 <script src="game.js"></script>
 <script src="ai.js"></script>
 <script src="peerjs.min.js"></script>
@@ -344,7 +358,8 @@ function face(id, st, wounds) {
   };
   const num = (cls, now) => {
     cls === 'atk' ? patch(17.3, 89.4, 5, 4.6, 14.8, 1.2) : patch(77.4, 89.4, 5, 4.6, 75.4, 1.2);
-    f.append(el('mod num m' + cls, now));
+    // 746x1041 = dimensiunea cartii; 970.5 = linia de baza a cifrelor tiparite
+    f.append(el('num m' + cls, `<svg viewBox="0 0 746 1041" preserveAspectRatio="none"><text x="${cls === 'atk' ? 148 : 596}" y="970.5">${now}</text></svg>`));
   };
   if (card.type === 'structure') { if (wounds) num('hp', card.hp - wounds); return f; }
   if (!st) return f;
@@ -1693,6 +1708,16 @@ document.addEventListener('keydown', e => {
   if (paused()) return resume();
   if (T.G && $('cover').hidden && $('report').hidden && T.G.winner === null) pauseMenu();
 });
+// ii spune cadrului de pe telefon cand sa fie intors: in timpul meciului si la reluare
+if (top !== self) {
+  let sent = false;
+  const tell = () => {
+    const land = $('cover').hidden || timing || !!replay;
+    if (land !== sent) parent.postMessage({ tektonLand: sent = land }, '*');
+  };
+  new MutationObserver(tell).observe($('cover'), { attributes: true, childList: true });
+  setInterval(tell, 300);
+}
 window.addEventListener('pagehide', () => { if (match && T.G && T.G.winner === null) finishMatch(0); });
 online_();
 resend();
