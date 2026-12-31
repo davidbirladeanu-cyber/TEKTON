@@ -1138,14 +1138,14 @@ const ONLINE = 150;
 function playerCard(p, rank, note = '', data = null, back = scoreboard, tab = 'profile') {
   const a = A.current(), is = list => list.some(n => n.toLowerCase() === p.name.toLowerCase());
   const button = !a ? '<button id="padd">Log in to add friends</button>' : a.name.toLowerCase() === p.name.toLowerCase() ? '<div>This is you</div>'
-    : is(a.friends) ? '<button disabled>Already your friend</button>' : is(a.requests) ? '<button id="padd">Accept friend request</button>'
+    : is(a.friends) ? '<button id="unf">Unfriend</button>' : is(a.requests) ? '<button id="padd">Accept friend request</button>'
     : is(a.sent) ? '<button disabled>Request sent</button>' : '<button id="padd">Add friend</button>';
   const d = data && theirs(data);
   const show = (t = tab, msg = '', loaded = data) => playerCard(p, rank, msg, loaded, back, t);
   let body;
   if (tab === 'profile') {
-    body = `<div class="page"><div class="box">${headHtml(p.name, p.elo, rank, p.ago !== null && p.ago !== undefined && p.ago < ONLINE, p.created)}
-      <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div style="display:contents">${statsHtml(d, d?.count, p)}</div></div>`;
+    body = `<div class="page"><div class="box" style="position:relative">${headHtml(p.name, p.elo, rank, p.ago !== null && p.ago !== undefined && p.ago < ONLINE, p.created)}
+      <div style="position:absolute;right:20px;top:50%;transform:translateY(-50%)">${button}</div><div class="err">${note}</div></div><div style="display:contents">${statsHtml(d, d?.count, p)}</div></div>`;
   } else if (!d || (tab === 'deck' ? !d.decks : !d.names)) {
     body = `<div class="page"><div class="box">${data ? 'Not available yet.' : 'Loading…'}</div></div>`;
   } else if (tab === 'history') {
@@ -1172,6 +1172,10 @@ function playerCard(p, rank, note = '', data = null, back = scoreboard, tab = 'p
     const err = A.addFriend(p.name), now = A.current();
     if (!err) tellFriend(p.name, now.friends.some(n => n.toLowerCase() === p.name.toLowerCase()) ? 'friend-ok' : 'friend');
     show(tab, err || '');
+  });
+  if ($('unf')) on('unf', () => {
+    const real = a.friends.find(n => n.toLowerCase() === p.name.toLowerCase());
+    A.removeFriend(real); tellFriend(real, 'friend-remove'); show(tab);
   });
   document.querySelectorAll('#cover [data-who]').forEach(td => td.onclick = async () => {
     const list = await A.top(), name = td.dataset.who.toLowerCase(), q = list?.find(x => x.name.toLowerCase() === name);
@@ -1557,7 +1561,7 @@ function editDeck(index, msg) {
   let deck = saved.cards.filter(id => C[id]), dirty = false;
   const panel = searchPanel();
   screen(`<button id="bk">Back</button><div class="builder editor"><section><div class="row"><input id="dname" maxlength="24" value="${esc(saved.name)}" placeholder="Deck name">
-      <button id="save">Save</button><button id="clear">Clear</button><button id="rand">Random</button><button id="del">Delete</button></div>
+      <button id="save">Save</button><button id="dup">Duplicate</button><button id="clear">Clear</button><button id="rand">Random</button><button id="del">Delete</button></div>
       <div class="row"><b id="count" class="big"></b></div>
       <div class="err" id="err"></div><div class="cards" id="mine"></div></section>${panel.html}</div>`);
   const mark = () => [...$('results').children].forEach(d => d.classList.toggle('in', deck.includes(+d.dataset.id)));
@@ -1580,6 +1584,12 @@ function editDeck(index, msg) {
   on('save', () => {
     const at = A.saveDeck(index, $('dname').value, deck), err = A.deckError(deck, C);
     editDeck(at, err ? "Saved, but it can't be played yet: " + err : 'Deck saved.');
+  });
+  // copia ia ce vezi acum pe ecran; originalul ramane cum a fost salvat
+  on('dup', () => {
+    if (A.decks(A.current()).length >= A.MAX_DECKS) return show('You can keep at most ' + A.MAX_DECKS + ' decks.');
+    const at = A.saveDeck(-1, ($('dname').value.trim() || saved.name).slice(0, 19) + ' copy', deck);
+    editDeck(at, 'Duplicated. You are now editing the copy.');
   });
   on('rand', () => { const cards = allCards(); do deck = cards.slice().sort(() => Math.random() - .5).slice(0, A.DECK_SIZE); while (A.deckError(deck, C)); dirty = true; show(); });
   on('clear', () => { deck = []; dirty = true; show(); });
