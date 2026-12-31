@@ -241,6 +241,13 @@ function deckError(ids, cards) {
   const missing = ['Earth', 'Water', 'Wind', 'Fire'].filter(el => !ids.some(id => cards[id].el === el));
   return missing.length ? 'Missing element: ' + missing.join(', ') + '.' : null;
 }
-const api = { sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
+// toti jucatorii, de la cel mai mare scor; null daca serverul nu raspunde
+async function top() {
+  if (!server()) return Object.values(all()).map(a => ({ name: a.name, elo: a.elo ?? START })).sort((x, y) => y.elo - x.elo || x.name.localeCompare(y.name));
+  await queue;
+  const r = await rpc('tk_top', {});
+  return Array.isArray(r) ? r : null;
+}
+const api = { top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
 if (typeof module !== 'undefined') module.exports = api; else root.TektonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -986,11 +986,25 @@ const on = (id, fn) => { $(id).onclick = fn; };
 function leave() { TektonNet.close(); online = null; }
 function menu() {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
-  screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
+  screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="score">Scoreboard</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
   on('play', playMenu);
   on('arch', editions);
   on('set', () => settings());
   on('acc', account);
+  on('score', scoreboard);
+}
+async function scoreboard() {
+  const draw = body => screen(`<div class="page"><div class="box"><h2>Scoreboard</h2>${body}</div></div><button id="bk">Back</button>`);
+  draw('Loading…');
+  const box = document.querySelector('#cover .page');
+  on('bk', menu);
+  const list = await A.top();
+  // intre timp ai plecat de pe ecran
+  if (!box.isConnected || $('cover').hidden) return;
+  const me = myName()?.toLowerCase();
+  draw(!list ? "Can't reach the server. Try again." : !list.length ? 'No players yet.' : `<table><tr><th>#</th><th>Player</th><th>Score</th></tr>${list.map((p, i) =>
+    `<tr${p.name.toLowerCase() === me ? ' style="color:var(--gold, #d9b36c);font-weight:700"' : ''}><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.elo}</td></tr>`).join('')}</table>`);
+  on('bk', menu);
 }
 const setLift = () => document.documentElement.style.setProperty('--lift', animSec ? '.3s' : '0s');
 setLift();
