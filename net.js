@@ -1,11 +1,172 @@
-/* Tekton - joc online. Conexiune directa intre doi jucatori (PeerJS / WebRTC).
-   Serverul public PeerJS doar ii pune in legatura; jocul nu are server propriu. */
+/* Tekton - joc online. Mesajele trec prin serverul Supabase (Realtime), deci merge din orice retea.
+   Fara config.js (sau fara Supabase) se foloseste legatura directa PeerJS / WebRTC. */
 (function (root) {
 const PREFIX = 'tekton-v1-', LOBBY = PREFIX + 'lobby';
 let peer = null, conn = null, gen = 0, matched = false, search = null;
 // textul primit de la celalalt nu are voie sa contina HTML
 const clean = (k, v) => typeof v === 'string' ? v.replace(/[<>&"]/g, '') : v;
-const mk = id => new root.Peer(id, Object.assign({}, root.TEKTON_PEER));
+const relayed = () => !!root.TEKTON_SUPABASE && !!root.WebSocket;
+const mk = id => relayed() ? new RelayPeer(id) : new root.Peer(id, Object.assign({}, root.TEKTON_PEER));
+
+/* ---------- releu prin Supabase Realtime: un singur websocket, mai multe canale ---------- */
+const rnd = () => Math.random().toString(36).slice(2, 10);
+const WAIT = 2500, CLAIM = 900, ALIVE = 30000; // cat asteptam un raspuns / verificarea numelui / un adversar mut
+const topics = new Map(); // canal -> { subs, joined, ref, queue }
+let ws = null, ref = 0, beat = null;
+function raw(topic, event, payload, joinRef) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++ref), join_ref: joinRef }));
+}
+function open() {
+  if (ws) return;
+  const { url, key } = root.TEKTON_SUPABASE;
+  const s = ws = new root.WebSocket(url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(key) + '&vsn=1.0.0');
+  s.onopen = () => topics.forEach((t, name) => join(name));
+  s.onmessage = e => {
+    const m = JSON.parse(e.data), name = m.topic.replace(/^realtime:/, ''), t = topics.get(name);
+    if (!t) return;
+    if (m.event === 'phx_reply' && m.ref === t.ref) {
+      if (m.payload.status !== 'ok') return [...t.subs].forEach(x => x.error());
+      t.joined = true;
+      t.queue.splice(0).forEach(f => f());
+    } else if (m.event === 'broadcast') [...t.subs].forEach(x => x.message(m.payload.payload));
+  };
+  s.onclose = () => {
+    if (ws !== s) return;
+    ws = null; clearInterval(beat);
+    topics.forEach(t => { t.joined = false; [...t.subs].forEach(x => x.error()); });
+    if (topics.size) setTimeout(open, 2000); // revine singur dupa o pana de net
+  };
+  clearInterval(beat);
+  beat = setInterval(() => raw('phoenix', 'heartbeat', {}), 25000);
+}
+function join(name) {
+  const t = topics.get(name);
+  t.joined = false; t.ref = String(ref + 1);
+  raw('realtime:' + name, 'phx_join', { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, private: false } }, t.ref);
+}
+// sub = { message(data), error() }; ready ruleaza dupa ce canalul e deschis
+function subscribe(name, sub, ready) {
+  let t = topics.get(name);
+  const fresh = !t;
+  if (fresh) topics.set(name, t = { subs: new Set(), joined: false, queue: [] });
+  t.subs.add(sub);
+  if (ready) t.joined ? setTimeout(ready, 0) : t.queue.push(ready);
+  if (!ws) open(); else if (fresh) join(name);
+}
+function unsubscribe(name, sub) {
+  const t = topics.get(name);
+  if (!t || !t.subs.delete(sub) || t.subs.size) return;
+  raw('realtime:' + name, 'phx_leave', {});
+  topics.delete(name);
+}
+function publish(name, data) {
+  const t = topics.get(name);
+  if (t && t.joined) raw('realtime:' + name, 'broadcast', { type: 'broadcast', event: 'm', payload: data });
+}
+
+class Emitter {
+  constructor() { this.on_ = {}; }
+  on(type, f) { (this.on_[type] = this.on_[type] || []).push(f); }
+  emit(type, x) { (this.on_[type] || []).forEach(f => f(x)); }
+}
+// o legatura intre doi jucatori: canal propriu, cu "sunt aici" la cateva secunde
+class RelayConn extends Emitter {
+  constructor(peer, cid, ready) {
+    super();
+    this.peer_ = peer; this.name = 'tk:c:' + cid; this.open = false; this.done = false; this.seen = 0; this.me = rnd();
+    this.sub = {
+      message: d => {
+        if (d.from === this.me || this.done) return;
+        this.seen = Date.now();
+        if (d.k === 'data') this.emit('data', d.d);
+        else if (d.k === 'bye') this.close(true);
+      },
+      error: () => {}
+    };
+    peer.conns.add(this);
+    subscribe(this.name, this.sub, ready);
+  }
+  start() {
+    if (this.done || this.open) return;
+    this.open = true; this.seen = Date.now();
+    this.timer = setInterval(() => {
+      publish(this.name, { k: 'ping', from: this.me });
+      if (Date.now() - this.seen > ALIVE) this.close(true);
+    }, 3000);
+    this.emit('open');
+  }
+  send(d) { publish(this.name, { k: 'data', from: this.me, d }); }
+  close(remote) {
+    if (this.done) return;
+    this.done = true;
+    if (!remote) publish(this.name, { k: 'bye', from: this.me });
+    this.open = false; clearInterval(this.timer);
+    unsubscribe(this.name, this.sub);
+    this.peer_.conns.delete(this);
+    this.emit('close');
+  }
+}
+// acelasi set de metode ca Peer din PeerJS, ca restul codului sa nu se schimbe
+class RelayPeer extends Emitter {
+  constructor(id) {
+    super();
+    this.id = id || 'anon-' + rnd(); this.token = rnd(); this.conns = new Set(); this.destroyed = false; this.listening = false;
+    if (!id) { setTimeout(() => this.destroyed || this.emit('open'), 0); return; }
+    // numele e liber? intrebam pe canal; cine il are raspunde
+    let claiming = true;
+    const lose = () => { claiming = false; this.drop_(); this.emit('error', { type: 'unavailable-id' }); };
+    this.sub = {
+      message: d => {
+        if (d.k === 'who' && d.token !== this.token) {
+          if (this.listening || (claiming && d.token < this.token)) publish(this.name, { k: 'taken', to: d.token });
+        } else if (d.k === 'taken' && d.to === this.token && claiming) lose();
+        else if (d.k === 'syn' && this.listening) this.accept_(d.cid);
+      },
+      error: () => { if (claiming) { claiming = false; this.emit('error', { type: 'network' }); } }
+    };
+    this.name = 'tk:' + id;
+    subscribe(this.name, this.sub, () => {
+      publish(this.name, { k: 'who', token: this.token });
+      setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.listening = true; this.emit('open'); } }, CLAIM);
+    });
+    setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.drop_(); this.emit('error', { type: 'network' }); } }, 10000);
+  }
+  accept_(cid) {
+    if ([...this.conns].some(c => c.name === 'tk:c:' + cid)) return;
+    const c = new RelayConn(this, cid, () => {
+      publish(this.name, { k: 'ack', cid });
+      this.emit('connection', c);
+      c.start();
+    });
+  }
+  connect(target) {
+    const cid = rnd() + rnd(), name = 'tk:' + target;
+    let timer, retry;
+    const stop = () => { clearTimeout(timer); clearInterval(retry); unsubscribe(name, sub); };
+    const fail = type => { stop(); c.done = true; unsubscribe(c.name, c.sub); this.conns.delete(c); if (!this.destroyed) this.emit('error', { type }); };
+    const sub = {
+      message: d => { if (d.k === 'ack' && d.cid === cid) { stop(); c.start(); } },
+      error: () => { if (!c.open && !c.done) fail('network'); }
+    };
+    const c = new RelayConn(this, cid, () => subscribe(name, sub, () => {
+      if (c.done || this.destroyed) return stop();
+      const syn = () => publish(name, { k: 'syn', cid });
+      syn(); retry = setInterval(syn, 800);
+      timer = setTimeout(() => fail('peer-unavailable'), WAIT);
+    }));
+    setTimeout(() => { if (!c.open && !c.done) fail('network'); }, 10000);
+    return c;
+  }
+  drop_() { this.listening = false; if (this.sub) unsubscribe(this.name, this.sub); }
+  disconnect() { this.drop_(); } // nu mai primeste legaturi noi; cele existente raman
+  reconnect() {}
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    [...this.conns].forEach(c => c.close());
+    this.drop_();
+  }
+}
 
 function close() {
   gen++; matched = false;
@@ -99,7 +260,7 @@ function presence(name, onMessage) {
   if (myKey === (name && friendId(name))) return;
   if (me) me.destroy();
   me = null; myKey = null;
-  if (!name || !root.Peer) return;
+  if (!name || !(relayed() || root.Peer)) return;
   myKey = friendId(name);
   const p = me = mk(myKey);
   p.on('connection', c => c.on('data', d => { try { onMessage(JSON.parse(d, clean)); } catch (e) {} c.close(); }));
@@ -108,7 +269,7 @@ function presence(name, onMessage) {
 }
 // trimite un mesaj scurt unui prieten; done(false) daca nu e de gasit
 function tell(name, message, done) {
-  if (!root.Peer) return done && done(false);
+  if (!(relayed() || root.Peer)) return done && done(false);
   const p = mk();
   let over = false;
   const end = ok => { if (over) return; over = true; setTimeout(() => p.destroy(), ok ? 2000 : 0); if (done) done(ok); };
