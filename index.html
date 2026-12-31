@@ -22,7 +22,9 @@ main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat
 /* cifrele se deseneaza pe aceeasi linie de baza ca cele tiparite, indiferent de font */
 .num,.num svg{position:absolute;inset:0;width:100%;height:100%}
 .num text{fill:#262322;font:600 45.8px "Bahnschrift SemiBold SemiConden","Bahnschrift",sans-serif;font-stretch:semi-condensed;font-variation-settings:"wght" 600,"wdth" 87.5;text-anchor:middle}
-.mod.ab{height:2.9%;font-size:2.8cqh}
+.num.up text{fill:#0f6b1f}
+.num.down text{fill:#b3100c}
+.mod.ab{height:2.9%;font-size:2.8cqh;color:#0f6b1f}
 .mod.ab.l{left:16.2%}
 .mod.ab.r{right:16.2%}
 .bigcard{position:relative;width:calc(var(--bh) * .7166);flex:none;margin:0 auto;aspect-ratio:746/1041}
@@ -356,10 +358,11 @@ function face(id, st, wounds) {
     d.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;background-image:url(${src(id)});background-size:${100 * k}cqw 100cqh;background-position:-${fromX * k}cqw -${y}cqh`;
     f.append(d);
   };
+  // verde = mai mult decat scrie pe carte, rosu = mai putin
   const num = (cls, now) => {
     cls === 'atk' ? patch(17.3, 89.4, 5, 4.6, 14.8, 1.2) : patch(77.4, 89.4, 5, 4.6, 75.4, 1.2);
     // 746x1041 = dimensiunea cartii; 970.5 = linia de baza a cifrelor tiparite
-    f.append(el('num m' + cls, `<svg viewBox="0 0 746 1041" preserveAspectRatio="none"><text x="${cls === 'atk' ? 148 : 596}" y="970.5">${now}</text></svg>`));
+    f.append(el('num m' + cls + (now > card[cls] ? ' up' : ' down'), `<svg viewBox="0 0 746 1041" preserveAspectRatio="none"><text x="${cls === 'atk' ? 148 : 596}" y="970.5">${now}</text></svg>`));
   };
   if (card.type === 'structure') { if (wounds) num('hp', card.hp - wounds); return f; }
   if (!st) return f;
@@ -979,11 +982,13 @@ setInterval(() => {
   const G = replay ? replay.last : T.G;
   // contra calculatorului ceasul sta cat esti in pauza; online merge oricum
   if (!timing || !G || G.winner !== null || (!online && !$('cover').hidden)) return;
+  // cat astepti adversarul, ceasul tau sta; al lui merge
+  if (online && online.waiting && G.cur === online.me) return;
   const pi = G.cur;
   clock[pi] = Math.max(0, clock[pi] - passed);
   paintClock();
   // online fiecare isi declara singur timpul expirat
-  if (!clock[pi] && (!online || pi === online.me)) {
+  if (!clock[pi] && (!online || pi === online.me && !online.waiting)) {
     clearTimeout(timer); closeZoom(); leaveReview(false);
     $('cover').hidden = true;
     T.G.winner = 1 - pi; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
@@ -1117,7 +1122,7 @@ function botStep() {
 }
 const screen = html => { const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
-function leave() { leaveReview(false); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
+function leave() { leaveReview(false); stopWaiting(); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
   screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="score">Scoreboard</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
@@ -1127,33 +1132,93 @@ function menu() {
   on('acc', account);
   on('score', scoreboard);
 }
-// de cat timp n-a mai fost (serverul trimite secundele)
+// vazut in ultimele 150 de secunde = online (serverul trimite secundele)
 const ONLINE = 150;
-function lastSeen(ago) {
-  if (ago === null || ago === undefined) return 'Last online: unknown';
-  if (ago < ONLINE) return '<span style="color:#6fd08c">● Online</span>';
-  const [n, unit] = ago < 3600 ? [Math.floor(ago / 60), 'minute'] : ago < 86400 ? [Math.floor(ago / 3600), 'hour'] : [Math.floor(ago / 86400), 'day'];
-  return `Last online ${n} ${unit}${n === 1 ? '' : 's'} ago`;
-}
-function playerCard(p, rank, note = '', data = null, back = scoreboard) {
+// profilul altui jucator: aceleasi file ca la contul tau (Profile, History, Friends, Deck)
+function playerCard(p, rank, note = '', data = null, back = scoreboard, tab = 'profile') {
   const a = A.current(), is = list => list.some(n => n.toLowerCase() === p.name.toLowerCase());
   const button = !a ? '<button id="padd">Log in to add friends</button>' : a.name.toLowerCase() === p.name.toLowerCase() ? '<div>This is you</div>'
     : is(a.friends) ? '<button disabled>Already your friend</button>' : is(a.requests) ? '<button id="padd">Accept friend request</button>'
     : is(a.sent) ? '<button disabled>Request sent</button>' : '<button id="padd">Add friend</button>';
-  screen(`<div class="page"><div class="box"><h2>${esc(p.name)}</h2><div class="big">${p.elo}</div><div>Rank #${rank}</div>
-    <p style="margin-top:10px">${lastSeen(p.ago)}</p>${p.created ? `<p>Account created ${new Date(p.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
-    <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div id="pstats" style="display:contents">${statsHtml(data, data?.friends, p)}</div></div><button id="bk">Back</button>`);
-  if (!data) {
-    const box = $('pstats');
-    A.profileOf(p.name).then(d => { if (d && box.isConnected) playerCard(p, rank, note, d, back); });
+  const d = data && theirs(data);
+  const show = (t = tab, msg = '', loaded = data) => playerCard(p, rank, msg, loaded, back, t);
+  let body;
+  if (tab === 'profile') {
+    body = `<div class="page"><div class="box">${headHtml(p.name, p.elo, rank, p.ago !== null && p.ago !== undefined && p.ago < ONLINE, p.created)}
+      <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div style="display:contents">${statsHtml(d, d?.count, p)}</div></div>`;
+  } else if (!d || (tab === 'deck' ? !d.decks : !d.names)) {
+    body = `<div class="page"><div class="box">${data ? 'Not available yet.' : 'Loading…'}</div></div>`;
+  } else if (tab === 'history') {
+    const games = A.played(d);
+    body = `<div class="page"><div class="box"><h2>${esc(p.name)}</h2>${games.length ? `<table><tr><th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Score</th></tr>${games.map(h =>
+      `<tr><td>${h.date ? new Date(h.date).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–'}</td><td>${esc(h.mode)}</td><td>${esc(h.opponent)}</td><td>${RESULT(h.score)}</td><td>${h.turns}</td><td>${h.delta === null ? '–' : (h.delta > 0 ? '+' : '') + h.delta}</td></tr>`).join('')}</table>` : 'No games yet.'}</div></div>`;
+  } else if (tab === 'friends') {
+    body = `<div class="page"><div class="box"><h2>${esc(p.name)}</h2>${d.names.length ? `<table><tr><th>Friend</th></tr>${d.names.map(n =>
+      `<tr><td data-who="${esc(n)}" style="cursor:pointer;text-decoration:underline">${esc(n)}</td></tr>`).join('')}</table>` : 'No friends yet.'}</div><div class="err">${note}</div></div>`;
+  } else {
+    body = `<div class="page wide"><div class="row"><h2>${esc(p.name)}</h2></div><div class="err">${note}</div><div class="shelf"></div>
+      ${d.decks.length ? '<div class="cards" id="theirs" style="flex:none;overflow:visible;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))"></div>' : '<div class="row">No decks yet.</div>'}</div>`;
   }
+  screen(`<div class="tabs">${TABS.map(([k, l]) => `<button id="tab-${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}<button id="bk">Back</button></div>${body}`);
+  TABS.forEach(([k]) => on('tab-' + k, () => show(k)));
   on('bk', () => back());
+  const marker = $('bk');
+  if (!data) A.profileOf(p.name).then(got => {
+    if (!marker.isConnected || $('cover').hidden) return;
+    got ? show(tab, note, got) : marker.parentNode.parentNode.querySelector('.page .box').insertAdjacentHTML('beforeend', '<div class="err">Can\'t reach the server. Try again.</div>');
+  });
   if ($('padd')) on('padd', () => {
     if (!a) return account();
     const err = A.addFriend(p.name), now = A.current();
     if (!err) tellFriend(p.name, now.friends.some(n => n.toLowerCase() === p.name.toLowerCase()) ? 'friend-ok' : 'friend');
-    playerCard(p, rank, err || '', data, back);
+    show(tab, err || '');
   });
+  document.querySelectorAll('#cover [data-who]').forEach(td => td.onclick = async () => {
+    const list = await A.top(), name = td.dataset.who.toLowerCase(), q = list?.find(x => x.name.toLowerCase() === name);
+    if (!td.isConnected) return;
+    q ? playerCard(q, q.rank, '', null, () => show('friends')) : show('friends', list ? 'That player has no account on the server.' : "Can't reach the server. Try again.");
+  });
+  const shelf = document.querySelector('#cover .shelf');
+  if (!shelf || tab !== 'deck' || !d.decks.length) return;
+  const open = i => {
+    $('theirs').replaceChildren(...d.decks[i].cards.slice().sort((x, y) => x - y).map(id => cardThumb(id, n => { info(n); openZoom(''); })));
+    [...shelf.children].forEach((t, n) => t.classList.toggle('used', n === i));
+  };
+  d.decks.forEach((deck, i) => {
+    const tile = el('tile', `<div class="fan">${deck.cards.slice(0, 5).map(id => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
+      <b>${esc(deck.name)}</b><span>${deck.cards.length} cards</span><button>Copy to my decks</button>`);
+    tile.onclick = () => open(i);
+    tile.querySelector('button').onclick = e => {
+      e.stopPropagation();
+      const me = A.current(), say_ = text => document.querySelector('#cover .page .err').textContent = text;
+      if (!me) return account();
+      if (A.decks(me).length >= A.MAX_DECKS) return say_('You can keep at most ' + A.MAX_DECKS + ' decks.');
+      A.saveDeck(-1, `${deck.name} - ${p.name}`, deck.cards);
+      e.target.textContent = 'Copied'; e.target.disabled = true;
+      say_('Saved to your decks.');
+    };
+    shelf.append(tile);
+  });
+  open(Math.max(0, Math.min(d.decks.length - 1, d.active)));
+}
+// datele altui cont sunt scrise de el: se verifica inainte de afisare
+function theirs(data) {
+  const list = x => Array.isArray(x) ? x : [], num = (v, other) => Number.isFinite(v) ? v : other;
+  const cards = x => [...new Set(list(x).filter(id => Number.isInteger(id) && C[id]))];
+  const names = Array.isArray(data.friendList) ? data.friendList.filter(A.okName) : null;
+  return {
+    history: list(data.history).filter(h => h && typeof h === 'object').map(h => ({ date: num(h.date, 0), mode: String(h.mode || ''), opponent: String(h.opponent || '').slice(0, 24),
+      score: num(h.score, 0), turns: num(h.turns, 0), delta: num(h.delta, null), cards: list(h.cards).filter(Number.isInteger) })),
+    names, count: names ? names.length : num(data.friends, 0),
+    decks: Array.isArray(data.decks) ? data.decks.slice(0, A.MAX_DECKS).filter(Boolean).map(x => ({ name: String(x.name || 'Deck').slice(0, 24), cards: cards(x.cards).slice(0, A.DECK_SIZE) })) : null,
+    active: num(data.active, 0)
+  };
+}
+// capul profilului: nume + bula (verde = online, gri = offline), scor (loc), data contului
+function headHtml(name, elo, rank, on, created) {
+  return `<h2>${esc(name)} <span title="${on ? 'Online' : 'Offline'}" style="display:inline-block;width:.6em;height:.6em;border-radius:50%;vertical-align:middle;background:${on ? '#6fd08c' : '#77717f'}"></span></h2>
+    <div class="big">${elo} <span style="font-size:.5em;color:var(--text,#e8e4ef);font-weight:400">(Rank #${rank ?? '–'})</span></div>
+    ${created ? `<p>Account created ${new Date(created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}`;
 }
 // al doilea rand din profil: recordurile (vin de pe server, odata cu clasamentul)
 function records(p) {
@@ -1308,6 +1373,9 @@ function foeOf(m, fallback) {
 function finishMatch(score) {
   leaveReview(false); timing = false;
   if (!match || !T.G) return;
+  // ai plecat singur: adversarul afla pe loc si nu mai asteapta
+  if (online && !score && T.G.winner === null) TektonNet.send({ t: 'quit' });
+  forget();
   const me = online ? online.me : HUMAN, mine = '⟪' + me + '⟫ plays ⟦';
   const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
   const account = A.record({ mode: match.mode, opponent: match.opponent, foe: match.foe, score, turns: T.G.turnNo, cards });
@@ -1345,9 +1413,9 @@ function page(tab) {
   const a = A.current();
   if (!a) return loginForm();
   if (tab === 'profile') {
-    frame(tab, `<div class="page"><div class="box"><h2>${esc(a.name)}</h2><div class="big">${a.elo}</div></div>${statsHtml(a, a.friends.length)}</div>`);
+    frame(tab, `<div class="page"><div class="box" id="head">${headHtml(a.name, a.elo, null, true)}</div>${statsHtml(a, a.friends.length)}</div>`);
     const box = $('records');
-    A.top().then(list => { const me = list?.find(p => p.name.toLowerCase() === a.name.toLowerCase()); if (me && box.isConnected) box.innerHTML = records(me); });
+    A.top().then(list => { const me = list?.find(p => p.name.toLowerCase() === a.name.toLowerCase()); if (me && box.isConnected) { box.innerHTML = records(me); $('head').innerHTML = headHtml(a.name, a.elo, me.rank, true, me.created); } });
   } else if (tab === 'history') {
     const games = A.played(a);
     frame(tab, `<div class="page"><div class="box">${games.length ? `<table><tr><th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Score</th></tr>${games.map((h, i) =>
@@ -1587,19 +1655,35 @@ function peerHandlers(isHost, code, joined) {
         beginOnline(0);
         const names = [myName() || 'Player 1', foe.name];
         if (names[0] === names[1]) names[1] += ' (2)';
+        online.room = TektonNet.code() + TektonNet.code();   // unde va regasiti daca pica legatura
         T.newGame(null, names, [true, true], [myDeck_(), foe.deck]);
         match = { mode: code ? 'Host' : 'Online', opponent: foe.name, foe };
-        TektonNet.send({ t: 'start', state: T.save(), profile: profile() });
+        TektonNet.send({ t: 'start', state: T.save(), profile: profile(), room: online.room });
         nextTurn();
       } else if (m.t === 'start' && !isHost && !online) {
         beginOnline(1);
+        if (/^[A-Z0-9]{10}$/.test(m.room)) online.room = m.room;
         T.restore(m.state); online.sent = JSON.stringify(T.save());
         const foe = foeOf(m, 'Player 1');
         match = { mode: joined ? 'Host' : 'Online', opponent: foe.name, foe };
         nextTurn();
+      } else if (m.t === 'resume' && online && online.waiting && m.me === 1 - online.me) {
+        // v-ati regasit: castiga starea mai noua
+        if (m.seq > online.seq) { T.restore(m.state); online.seq = m.seq; }
+        const theirs = m.clock && m.clock[1 - online.me];
+        if (Number.isFinite(theirs) && theirs >= 0 && theirs <= CLOCK) clock[1 - online.me] = theirs;
+        stopWaiting(); TektonNet.matched();
+        online.sent = JSON.stringify(T.save());
+        $('cover').hidden = true; busy = T.G.cur !== online.me; reset(); say(''); render();
+      } else if (m.t === 'quit' && online) {
+        if ((replay ? replay.last : T.G).winner !== null) return;
+        clearTimeout(autoTimer); stopWaiting();
+        finishMatch(1);
+        resultScreen(1, lastGame, menu, 'Your opponent left the game.');
       } else if (m.t === 'state' && online) {
         const live = replay ? replay.last : T.G;
         if (live.cur === online.me || live.winner !== null) return;
+        if (Number.isFinite(m.seq)) online.seq = m.seq;
         const theirs = m.clock && m.clock[1 - online.me];
         if (Number.isFinite(theirs) && theirs >= 0 && theirs <= CLOCK) clock[1 - online.me] = theirs;
         if (replay && m.state.winner === null) {
@@ -1616,10 +1700,8 @@ function peerHandlers(isHost, code, joined) {
     },
     closed: () => {
       if (!online) return waiting("Couldn't connect to the other player.");
-      if (T.G.winner !== null) return;
-      clearTimeout(autoTimer);
-      finishMatch(1);
-      resultScreen(1, lastGame, menu, 'Your opponent disconnected.');
+      if ((replay ? replay.last : T.G).winner !== null) return;
+      rejoin();
     },
     fail: type => { if (!online) waiting(type === 'peer-unavailable' ? 'No game with that code.' : "Can't reach the online service. Check your internet."); }
   };
@@ -1627,14 +1709,14 @@ function peerHandlers(isHost, code, joined) {
 }
 function beginOnline(me) {
   TektonNet.matched(); dropFlights();
-  clearTimeout(timer); vsAI = false; busy = false; colors = colorsFor(me); online = { me, sent: '' };
+  clearTimeout(timer); vsAI = false; busy = false; colors = colorsFor(me); online = { me, sent: '', seq: 0, room: null, waiting: null };
   rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); $('cover').hidden = true; startClock();
 }
 function sync() {
   const state = T.save(), text = JSON.stringify(state);
   if (text === online.sent) return;
   online.sent = text;
-  TektonNet.send({ t: 'state', state, clock });
+  TektonNet.send({ t: 'state', state, clock, seq: ++online.seq });
 }
 // cartile fara tinta se pot trage oriunde pe masa
 $('board').ondragover = e => e.preventDefault();
@@ -1718,10 +1800,92 @@ if (top !== self) {
   new MutationObserver(tell).observe($('cover'), { attributes: true, childList: true });
   setInterval(tell, 300);
 }
-window.addEventListener('pagehide', () => { if (match && T.G && T.G.winner === null) finishMatch(0); });
+/* ---------- intoarcerea in meci: 60 de secunde dupa refresh, inchiderea paginii sau net picat ---------- */
+const BACK = 60000, KEPT = 'tektonMatch';
+const forget = () => { try { localStorage.removeItem(KEPT); } catch (e) {} };
+function keep(left) {
+  if (!match || !T.G) return;
+  const G = replay ? replay.last : T.G;
+  if (G.winner !== null) return;
+  const data = { at: Date.now(), left, match, clock, vsAI, frames, state: T.save(G),
+    online: online && { me: online.me, room: online.room, seq: online.seq } };
+  try { localStorage.setItem(KEPT, JSON.stringify(data)); }
+  catch (e) {
+    // memorie plina: fara drumul inapoi prin meci
+    try { localStorage.setItem(KEPT, JSON.stringify(Object.assign(data, { frames: [] }))); } catch (e2) {}
+  }
+}
+setInterval(() => keep(false), 1000);
+window.addEventListener('pagehide', () => keep(true));
+function stopWaiting() {
+  const w = online && online.waiting;
+  if (!w) return;
+  clearInterval(w.tick); clearTimeout(w.retry); online.waiting = null;
+}
+// legatura a picat: ne cautam in aceeasi camera (locul 0 asteapta, locul 1 intra)
+function rejoin(until = Date.now() + BACK) {
+  if (!match || !online || online.waiting) return;
+  if (!online.room) return giveUp(true);
+  clearTimeout(timer); clearTimeout(autoTimer); closeZoom(); leaveReview(false); hide();
+  const w = online.waiting = { reached: false };
+  screen('<h2>Reconnecting…</h2><p>Waiting for your opponent: <b id="left"></b> s</p><div class="menu"><button id="quit">Leave</button></div>');
+  on('quit', () => { finishMatch(0); menu(); });
+  const count = () => {
+    if ($('left')) $('left').textContent = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    if (Date.now() >= until) giveUp(w.reached);
+  };
+  w.tick = setInterval(count, 500); count();
+  attempt();
+}
+function attempt() {
+  const w = online && online.waiting;
+  if (!w) return;
+  const again = () => { clearTimeout(w.retry); w.retry = setTimeout(attempt, 1500); };
+  const h = Object.assign(peerHandlers(false), {
+    waiting: () => { w.reached = true; },
+    open: () => TektonNet.send({ t: 'resume', me: online.me, seq: online.seq, state: T.save(), clock }),
+    closed: () => {
+      if (!online || (replay ? replay.last : T.G).winner !== null) return;
+      online.waiting === w ? again() : rejoin();
+    },
+    // 'network' = nu ajung eu la server; altfel adversarul e cel care lipseste
+    fail: type => { w.reached = type !== 'network'; again(); }
+  });
+  online.me === 0 ? TektonNet.host(online.room, h) : TektonNet.join(online.room, h);
+}
+function giveUp(won) {
+  stopWaiting(); TektonNet.close();
+  finishMatch(won ? 1 : 0);
+  resultScreen(won ? 1 : 0, lastGame, menu, won ? "Your opponent didn't come back." : 'You lost the connection.');
+}
+// la deschiderea paginii: reiei meciul lasat, sau se trece ca pierdut daca au trecut cele 60 de secunde
+function comeBack() {
+  let d;
+  try { d = JSON.parse(localStorage.getItem(KEPT)); } catch (e) {}
+  if (!d || !d.state || !d.match) return;
+  const away = Date.now() - d.at;
+  if (!d.left && away < 4000) return;   // meciul e deschis in alta fereastra
+  forget();
+  match = d.match; vsAI = d.vsAI; frames = d.frames || []; T.restore(d.state);
+  const me = d.online ? d.online.me : HUMAN;
+  online = d.online && { me, room: d.online.room, seq: d.online.seq, sent: JSON.stringify(T.save()), waiting: null };
+  if (away > BACK) { finishMatch(0); online = null; return; }
+  colors = colorsFor(me); rec = []; turnRec = null; lastGame = null; handUp = false; reset(); say('');
+  clock = d.clock; timing = true; ticked = Date.now();
+  $('cover').hidden = true;
+  if (online) {
+    if (T.G.cur === me) clock[me] = Math.max(1000, clock[me] - away);
+    busy = T.G.cur !== me; render(); rejoin(d.at + BACK);
+  } else {
+    busy = T.G.cur === BOT; render();
+    if (busy) timer = setTimeout(botStep, stepDelay());
+  }
+  keep(false);
+}
 online_();
 resend();
 menu();
+comeBack();
 // contul de pe server: se ia dupa ce apare meniul
 A.sync().then(changed => {
   ping();

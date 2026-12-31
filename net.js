@@ -39,6 +39,14 @@ function open() {
   clearInterval(beat);
   beat = setInterval(() => raw('phoenix', 'heartbeat', {}), 25000);
 }
+// serverul nu raspunde desi websocketul pare deschis (ex. s-a schimbat reteaua): deschidem altul
+function renew() {
+  const s = ws;
+  if (!s) return;
+  ws = null; clearInterval(beat);
+  topics.forEach(t => { t.joined = false; });
+  s.close(); open();
+}
 function join(name) {
   const t = topics.get(name);
   t.joined = false; t.ref = String(ref + 1);
@@ -129,7 +137,7 @@ class RelayPeer extends Emitter {
       publish(this.name, { k: 'who', token: this.token });
       setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.listening = true; this.emit('open'); } }, CLAIM);
     });
-    setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.drop_(); this.emit('error', { type: 'network' }); } }, 10000);
+    setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.drop_(); renew(); this.emit('error', { type: 'network' }); } }, 8000);
   }
   accept_(cid) {
     if ([...this.conns].some(c => c.name === 'tk:c:' + cid)) return;
@@ -154,7 +162,7 @@ class RelayPeer extends Emitter {
       syn(); retry = setInterval(syn, 800);
       timer = setTimeout(() => fail('peer-unavailable'), WAIT);
     }));
-    setTimeout(() => { if (!c.open && !c.done) fail('network'); }, 10000);
+    setTimeout(() => { if (!c.open && !c.done) { fail('network'); renew(); } }, 8000);
     return c;
   }
   drop_() { this.listening = false; if (this.sub) unsubscribe(this.name, this.sub); }

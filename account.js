@@ -262,7 +262,7 @@ async function ping() {
 const mail = (to, kind) => token() ? rpc('tk_send', { p_token: token(), p_to: to, p_kind: kind }) : Promise.resolve(null);
 // ce se vede in profilul altui jucator
 async function profileOf(name) {
-  if (!server()) { const a = all()[String(name).toLowerCase()]; return a ? { friends: (a.friends || []).length, history: a.history || [] } : null; }
+  if (!server()) { const a = all()[String(name).toLowerCase()]; return a ? { friends: (a.friends || []).length, friendList: a.friends || [], history: a.history || [], decks: decks(a), active: a.active || 0 } : null; }
   const r = await rpc('tk_profile', { p_name: name });
   return r && Array.isArray(r.history) ? r : null;
 }
