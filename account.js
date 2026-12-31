@@ -260,6 +260,12 @@ async function ping() {
   return r && Array.isArray(r.mail) && token() === t ? r.mail : [];
 }
 const mail = (to, kind) => token() ? rpc('tk_send', { p_token: token(), p_to: to, p_kind: kind }) : Promise.resolve(null);
-const api = { played, ping, mail, MIN_DECK, top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
+// ce se vede in profilul altui jucator
+async function profileOf(name) {
+  if (!server()) { const a = all()[String(name).toLowerCase()]; return a ? { friends: (a.friends || []).length, history: a.history || [] } : null; }
+  const r = await rpc('tk_profile', { p_name: name });
+  return r && Array.isArray(r.history) ? r : null;
+}
+const api = { profileOf, played, ping, mail, MIN_DECK, top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
 if (typeof module !== 'undefined') module.exports = api; else root.TektonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

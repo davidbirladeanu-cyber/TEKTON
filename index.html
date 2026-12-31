@@ -267,6 +267,25 @@ button:disabled{opacity:.4;cursor:default}
   #cover .builder.wide .arch{flex:none;max-height:52vh;overflow:auto;grid-template-columns:repeat(4,1fr)}
   #cover .spot{display:none}
 }
+/* inapoi prin meci, in timp ce se joaca */
+#mbar{position:fixed;left:1vw;bottom:12px;width:var(--rw);z-index:9;display:flex;flex-direction:column;gap:5px;text-align:center;font-size:12px}
+#mbar[hidden],#mbar [hidden]{display:none}
+#mbar div{display:flex;gap:4px}
+#mbar div button{flex:1;padding:5px 0}
+.clock{margin-top:.3em;font-size:1.25em;font-weight:700;font-variant-numeric:tabular-nums}
+.clock.low{color:#ff6b6b}
+/* pe telefon fara cartea mare din dreapta, iar mana se ridica de 1.5 ori mai mare */
+@media (pointer:coarse){
+  :root{--hh:calc(var(--ch) * 1.5)}
+  #side{display:none}
+  .guide{top:6px}
+  #log{top:90px}
+}
+@media (max-height:520px){
+  #mbar{bottom:4px;font-size:10px;gap:2px}
+  #mbar div button,#mb-live{padding:3px 0}
+  .clock{margin-top:0;font-size:1.15em}
+}
 </style></head><body>
 <main id="board"></main>
 <div id="zoom" hidden><div class="bigcard"><img id="preview" src="back.jpg" alt=""><div id="bigface"></div></div><div id="info"></div></div><div id="side" hidden></div>
@@ -279,6 +298,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="esc">Back</button>
 <div id="replay" hidden><div><button id="rp-first">«</button><button id="rp-prev">‹</button><button id="rp-play">❚❚</button><button id="rp-next">›</button><button id="rp-last">»</button></div><input id="rp-pos" type="range" min="0" value="0"><span id="rp-text"></span><button id="rp-exit">Exit replay</button></div>
 <div id="invite" hidden></div>
+<div id="mbar" hidden><div><button id="mb-rback" title="Round back">&lt;&lt;</button><button id="mb-tback" title="Turn back">&lt;</button><button id="mb-tnext" title="Turn forward">&gt;</button><button id="mb-rnext" title="Round forward">&gt;&gt;</button></div><span id="mb-text"></span><button id="mb-live">Back to game</button></div>
 <div id="rotate">Turn your phone sideways to play</div>
 <script src="game.js"></script>
 <script src="ai.js"></script>
@@ -309,6 +329,10 @@ const msgEl = $('msg'), endBtn = $('end');
 const STEPS = [['untap','Untap'],['draw','Draw a card'],['play','Play cards'],['attack','Attack']];
 const HINT = { untap:'Click your tapped cards to untap them.', draw:'Click your deck to draw a card.', play:'Play cards, then attack. Drag your creature onto Dead to get 1 Soul Coin.', attack:'Drag a creature onto your opponent, or press Skip to end your turn.' };
 const early = () => T.G.phase === 'untap' || T.G.phase === 'draw';
+// pe telefon nu exista drag: se atinge sau se tine apasat
+if (matchMedia('(pointer: coarse)').matches) Object.assign(HINT, {
+  untap: 'Tap your tapped cards to untap them.', draw: 'Tap your deck to draw a card.',
+  play: 'Play cards, then attack. Hold your creature to sacrifice it for 1 Soul Coin.', attack: 'Tap your creature to attack, or press Skip to end your turn.' });
 let handUp = false, thrown = null;
 // etichete desenate pe carte doar unde s-a schimbat ceva fata de cartea tiparita
 function face(id, st, wounds) {
@@ -541,7 +565,7 @@ function pile(label, count, pi) {
 function panel(i) {
   const p = T.G.players[i];
   return el('pl' + (i === T.G.cur ? ' act' : ''), `<b>${nameHtml(i)}</b>
-    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max 5)">${p.coins}</span><span class="mana" title="Mana (max 10)">${p.mana}</span></div>${p.loan ? `debt: ${p.loan} turns` : ''}`);
+    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max 5)">${p.coins}</span><span class="mana" title="Mana (max 10)">${p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}${p.loan ? `debt: ${p.loan} turns` : ''}`);
 }
 // jurnalul: tura cea mai noua sus, in fiecare tura actiunile grupate pe faze
 const PHASE = { start:'Start of turn', untap:'Untap', draw:'Draw', play:'Play', attack:'Attack' };
@@ -811,9 +835,10 @@ function render() {
   guide.lastElementChild.textContent = busy ? (online ? 'Waiting for their turn to end…' : 'Taking its turn…') : HINT[G.phase];
   if (replay) {
     guide.firstElementChild.textContent = 'Replay';
-    guide.lastElementChild.textContent = 'Watch the game again, step by step.';
+    guide.lastElementChild.textContent = replay.live ? 'The game goes on. Your clock keeps running.' : 'Watch the game again, step by step.';
   }
   left.append(top, endBtn, bottom); board.append(left);
+  reviewBar();
   const myDeck = pile('Deck', p.deck.length, a);
   if (G.phase === 'draw' && !busy) {
     myDeck.classList.add('ok');
@@ -936,6 +961,74 @@ function download(page) {
   a.download = 'tekton-game.html'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+/* ---------- ceasul: 25 de minute de fiecare ---------- */
+const CLOCK = 25 * 60 * 1000;
+let clock = [CLOCK, CLOCK], timing = false, ticked = 0;
+const startClock = () => { clock = [CLOCK, CLOCK]; timing = true; ticked = Date.now(); };
+const mmss = ms => { const t = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+function paintClock() {
+  document.querySelectorAll('[data-clock]').forEach(d => {
+    d.textContent = mmss(clock[d.dataset.clock]); d.classList.toggle('low', clock[d.dataset.clock] < 60000);
+  });
+}
+setInterval(() => {
+  const now = Date.now(), passed = now - ticked;
+  ticked = now;
+  const G = replay ? replay.last : T.G;
+  // contra calculatorului ceasul sta cat esti in pauza; online merge oricum
+  if (!timing || !G || G.winner !== null || (!online && !$('cover').hidden)) return;
+  const pi = G.cur;
+  clock[pi] = Math.max(0, clock[pi] - passed);
+  paintClock();
+  // online fiecare isi declara singur timpul expirat
+  if (!clock[pi] && (!online || pi === online.me)) {
+    clearTimeout(timer); closeZoom(); leaveReview(false);
+    $('cover').hidden = true;
+    T.G.winner = 1 - pi; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
+    busy = false; render();
+  }
+}, 250);
+/* ---------- inapoi prin meci ---------- */
+// primul cadru al fiecarei ture (by = 1) sau runde (by = 2)
+function starts(by) {
+  let last = null;
+  return frames.reduce((list, f, i) => {
+    const n = Math.ceil(JSON.parse(f).turnNo / by);
+    if (n !== last) { list.push(i); last = n; }
+    return list;
+  }, []);
+}
+function look(dir, by) {
+  if (!frames.length || T.G.winner !== null && !replay) return;
+  const at = replay ? replay.i : frames.length - 1;
+  const to = dir < 0 ? starts(by).filter(i => i < at).pop() : starts(by).find(i => i > at);
+  if (to === undefined) return dir > 0 ? leaveReview() : undefined;
+  if (!replay) {
+    clearTimeout(timer); closeZoom();
+    replay = { me: view(), last: T.G, i: at, playing: false, live: true, timer: null };
+  }
+  lastSnap = null; dropFlights(); goFrame(to); lastSnap = null;
+}
+function leaveReview(show = true) {
+  if (!replay || !replay.live) return;
+  T.restore(replay.last); replay = null; lastSnap = null; dropFlights(); reset(); say('');
+  busy = online ? T.G.cur !== online.me : vsAI && T.G.cur === BOT;
+  if (!show) return;
+  render();
+  if (busy && !online) timer = setTimeout(botStep, stepDelay());
+}
+function reviewBar() {
+  const live = replay && replay.live;
+  $('mbar').hidden = !!replay && !live;
+  $('mb-live').hidden = !live;
+  $('mb-text').textContent = live ? `Looking back · Turn ${T.G.turnNo}` : '';
+}
+$('mb-rback').onclick = () => look(-1, 2);
+$('mb-tback').onclick = () => look(-1, 1);
+$('mb-tnext').onclick = () => { if (replay) look(1, 1); };
+$('mb-rnext').onclick = () => { if (replay) look(1, 2); };
+$('mb-live').onclick = () => leaveReview();
+
 /* ---------- reluarea partidei ---------- */
 function showReplay(game) {
   if (!game.frames.length) return;
@@ -1030,7 +1123,7 @@ function pass() {
 }
 function start(ai) {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); vsAI = ai; dropFlights(); colors = colorsFor(0); busy = false;
-  T.newGame(null, ai ? [myName() || 'Player', 'Computer'] : null, [true, !ai], ai ? [myDeck_(), null] : null); match = ai ? { mode: 'Computer', opponent: 'Computer' } : null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); nextTurn();
+  T.newGame(null, ai ? [myName() || 'Player', 'Computer'] : null, [true, !ai], ai ? [myDeck_(), null] : null); match = ai ? { mode: 'Computer', opponent: 'Computer' } : null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); startClock(); nextTurn();
 }
 function nextTurn() {
   if (online) { busy = T.G.cur !== online.me; say(''); return render(); }
@@ -1049,7 +1142,7 @@ function botStep() {
 }
 const screen = html => { const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
-function leave() { TektonNet.close(); online = null; }
+function leave() { leaveReview(false); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
   screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="score">Scoreboard</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
@@ -1067,26 +1160,38 @@ function lastSeen(ago) {
   const [n, unit] = ago < 3600 ? [Math.floor(ago / 60), 'minute'] : ago < 86400 ? [Math.floor(ago / 3600), 'hour'] : [Math.floor(ago / 86400), 'day'];
   return `Last online ${n} ${unit}${n === 1 ? '' : 's'} ago`;
 }
-function playerCard(p, rank, note = '') {
+function playerCard(p, rank, note = '', data = null, back = scoreboard) {
   const a = A.current(), is = list => list.some(n => n.toLowerCase() === p.name.toLowerCase());
   const button = !a ? '<button id="padd">Log in to add friends</button>' : a.name.toLowerCase() === p.name.toLowerCase() ? '<div>This is you</div>'
     : is(a.friends) ? '<button disabled>Already your friend</button>' : is(a.requests) ? '<button id="padd">Accept friend request</button>'
     : is(a.sent) ? '<button disabled>Request sent</button>' : '<button id="padd">Add friend</button>';
   screen(`<div class="page"><div class="box"><h2>${esc(p.name)}</h2><div class="big">${p.elo}</div><div>Rank #${rank}</div>
     <p style="margin-top:10px">${lastSeen(p.ago)}</p>${p.created ? `<p>Account created ${new Date(p.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
-    <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div class="grid">${records(p)}</div></div><button id="bk">Back</button>`);
-  on('bk', scoreboard);
+    <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div id="pstats" style="display:contents">${statsHtml(data, data?.friends, p)}</div></div><button id="bk">Back</button>`);
+  if (!data) {
+    const box = $('pstats');
+    A.profileOf(p.name).then(d => { if (d && box.isConnected) playerCard(p, rank, note, d, back); });
+  }
+  on('bk', () => back());
   if ($('padd')) on('padd', () => {
     if (!a) return account();
     const err = A.addFriend(p.name), now = A.current();
     if (!err) tellFriend(p.name, now.friends.some(n => n.toLowerCase() === p.name.toLowerCase()) ? 'friend-ok' : 'friend');
-    playerCard(p, rank, err || '');
+    playerCard(p, rank, err || '', data, back);
   });
 }
 // al doilea rand din profil: recordurile (vin de pe server, odata cu clasamentul)
 function records(p) {
   return [[p?.minElo, 'Lowest score'], [p?.maxElo, 'Highest score'], [p?.bestRank, 'Best rank'], [p?.worstRank, 'Worst rank']]
     .map(([v, l]) => `<div class="box"><b>${v === undefined || v === null ? '–' : (l.endsWith('rank') ? '#' : '') + v}</b>${l}</div>`).join('');
+}
+// cu a = null (inca se incarca) casutele arata '–'
+function statsHtml(a, friends, p) {
+  const s = a && A.stats(a);
+  const cell = (v, l) => `<div class="box"><b>${s ? v : '–'}</b>${l}</div>`;
+  return `<div class="grid">${cell(s?.games, 'Games')}${cell(s?.wins, 'Wins')}${cell(s?.losses, 'Losses')}${cell(s?.winrate + '%', 'Win rate')}${cell(s?.streak, 'Win streak')}${cell(s?.best, 'Best streak')}${cell(s?.turns, 'Turns per game')}${cell(friends, 'Friends')}</div>
+    <div class="grid" id="records">${records(p)}</div>
+    <div class="box">Most played: ${!s ? '–' : s.top.length ? s.top.filter(([id]) => C[id]).map(([id, n]) => `${C[id].name} (${n})`).join(', ') : 'no games yet'}</div>`;
 }
 async function scoreboard() {
   const draw = body => screen(`<div class="page"><div class="box"><h2>Scoreboard</h2>${body}</div></div><button id="bk">Back</button>`);
@@ -1226,6 +1331,7 @@ function foeOf(m, fallback) {
     deck: p.deck && !A.deckError(p.deck, C) ? p.deck : null };
 }
 function finishMatch(score) {
+  leaveReview(false); timing = false;
   if (!match || !T.G) return;
   const me = online ? online.me : HUMAN, mine = '⟪' + me + '⟫ plays ⟦';
   const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
@@ -1264,12 +1370,7 @@ function page(tab) {
   const a = A.current();
   if (!a) return loginForm();
   if (tab === 'profile') {
-    const s = A.stats(a);
-    const cell = (v, l) => `<div class="box"><b>${v}</b>${l}</div>`;
-    frame(tab, `<div class="page"><div class="box"><h2>${esc(a.name)}</h2><div class="big">${a.elo}</div></div>
-      <div class="grid">${cell(s.games, 'Games')}${cell(s.wins, 'Wins')}${cell(s.losses, 'Losses')}${cell(s.winrate + '%', 'Win rate')}${cell(s.streak, 'Win streak')}${cell(s.best, 'Best streak')}${cell(s.turns, 'Turns per game')}${cell(a.friends.length, 'Friends')}</div>
-      <div class="grid" id="records">${records()}</div>
-      <div class="box">Most played: ${s.top.length ? s.top.map(([id, n]) => `${C[id].name} (${n})`).join(', ') : 'no games yet'}</div></div>`);
+    frame(tab, `<div class="page"><div class="box"><h2>${esc(a.name)}</h2><div class="big">${a.elo}</div></div>${statsHtml(a, a.friends.length)}</div>`);
     const box = $('records');
     A.top().then(list => { const me = list?.find(p => p.name.toLowerCase() === a.name.toLowerCase()); if (me && box.isConnected) box.innerHTML = records(me); });
   } else if (tab === 'history') {
@@ -1285,7 +1386,7 @@ function friendsPage(msg = '') {
   const vs = n => { const h = a.history.filter(x => x.opponent.toLowerCase() === n.toLowerCase()); return `${h.filter(x => x.score === 1).length} - ${h.filter(x => x.score === 0).length}`; };
   const known = [...a.friends, ...a.sent, ...a.requests];
   const recent = [...new Set(a.history.filter(h => h.mode !== 'Computer').map(h => h.opponent))].filter(n => A.okName(n) && !/^Player [12]$/.test(n) && !known.includes(n)).slice(0, 5);
-  const rows = (names, cells) => names.map((n, i) => `<tr><td>${esc(n)}</td>${cells(n, i)}</tr>`).join('');
+  const rows = (names, cells) => names.map((n, i) => `<tr><td data-who="${esc(n)}" style="cursor:pointer;text-decoration:underline">${esc(n)}</td>${cells(n, i)}</tr>`).join('');
   frame('friends', `<div class="page"><div class="box"><div class="row"><input id="friend" maxlength="16" placeholder="Username" style="text-transform:none;letter-spacing:0"><button id="add">Send friend request</button></div><div class="err">${msg}</div>
     ${a.friends.length ? `<table><tr><th>Friend</th><th>Your wins - losses</th><th></th></tr>${rows(a.friends, (n, i) => `<td>${vs(n)}</td><td><button data-play="${i}">Play</button> <button data-rm="${i}">Remove</button></td>`)}</table>` : 'No friends yet.'}</div>
     ${a.requests.length ? `<div class="box"><table><tr><th>Friend requests</th><th></th></tr>${rows(a.requests, (n, i) => `<td><button data-ok="${i}">Accept</button> <button data-no="${i}">Decline</button></td>`)}</table></div>` : ''}
@@ -1299,6 +1400,11 @@ function friendsPage(msg = '') {
   };
   on('add', () => add($('friend').value));
   $('friend').onkeydown = e => { if (e.key === 'Enter') add($('friend').value); };
+  document.querySelectorAll('#cover [data-who]').forEach(td => td.onclick = async () => {
+    const list = await A.top(), name = td.dataset.who.toLowerCase(), p = list?.find(x => x.name.toLowerCase() === name);
+    if (!td.isConnected) return;
+    p ? playerCard(p, p.rank, '', null, () => friendsPage()) : friendsPage(list ? 'That player has no account on the server.' : "Can't reach the server. Try again.");
+  });
   each('play', i => inviteFriend(a.friends[i]));
   each('rm', i => { A.removeFriend(a.friends[i]); tellFriend(a.friends[i], 'friend-remove'); friendsPage(); });
   each('ok', i => acceptRequest(a.requests[i]));
@@ -1516,7 +1622,19 @@ function peerHandlers(isHost, code, joined) {
         const foe = foeOf(m, 'Player 1');
         match = { mode: joined ? 'Host' : 'Online', opponent: foe.name, foe };
         nextTurn();
-      } else if (m.t === 'state' && online && T.G.cur !== online.me && T.G.winner === null) {
+      } else if (m.t === 'state' && online) {
+        const live = replay ? replay.last : T.G;
+        if (live.cur === online.me || live.winner !== null) return;
+        const theirs = m.clock && m.clock[1 - online.me];
+        if (Number.isFinite(theirs) && theirs >= 0 && theirs <= CLOCK) clock[1 - online.me] = theirs;
+        if (replay && m.state.winner === null) {
+          // ramai unde te uiti; partida se actualizeaza dedesubt
+          T.restore(m.state); online.sent = JSON.stringify(T.save());
+          replay.last = T.G; frames.push(JSON.stringify(Object.assign({}, T.G, { history: [] })));
+          T.restore(JSON.parse(frames[replay.i]));
+          return;
+        }
+        leaveReview(false);
         T.restore(m.state); online.sent = JSON.stringify(T.save());
         busy = T.G.cur !== online.me; reset(); say(''); render();
       }
@@ -1535,13 +1653,13 @@ function peerHandlers(isHost, code, joined) {
 function beginOnline(me) {
   TektonNet.matched(); dropFlights();
   clearTimeout(timer); vsAI = false; busy = false; colors = colorsFor(me); online = { me, sent: '' };
-  rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); $('cover').hidden = true;
+  rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); $('cover').hidden = true; startClock();
 }
 function sync() {
   const state = T.save(), text = JSON.stringify(state);
   if (text === online.sent) return;
   online.sent = text;
-  TektonNet.send({ t: 'state', state });
+  TektonNet.send({ t: 'state', state, clock });
 }
 // cartile fara tinta se pot trage oriunde pe masa
 $('board').ondragover = e => e.preventDefault();
@@ -1611,7 +1729,7 @@ $('esc').onclick = () => document.dispatchEvent(new KeyboardEvent('keydown', { k
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.repeat) return;
   if (!$('zoom').hidden) return closeZoom();
-  if (replay) return exitReplay();
+  if (replay) return replay.live ? leaveReview() : exitReplay();
   if (paused()) return resume();
   if (T.G && $('cover').hidden && $('report').hidden && T.G.winner === null) pauseMenu();
 });
