@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tekton</title>
+<style>
+:root{--rw:min(clamp(190px,17vw,340px),32vh);--prev:calc(var(--rw) / .7166);--peek:24px;--ch:min(calc((100vh - 2 * var(--peek) - 26px)/4),calc((100vw - 2 * var(--rw) - 4vw - 24px)/4.75));--cw:calc(var(--ch)*.7166);--hh:var(--ch);--hw:calc(var(--hh)*.7166);--bg:#14121a;--panel:#1f1c28;--line:#3a3547;--gold:#d9b36c;--txt:#e8e4ee}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(circle at 45% 50%,#232031,var(--bg) 70%);color:var(--txt);font:14px "Segoe UI",sans-serif;height:100vh;overflow:hidden;display:grid;grid-template-columns:100vw;grid-template-rows:100vh;user-select:none}
+main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:var(--ch) var(--ch) 2px var(--ch) var(--ch);gap:6px calc(var(--ch) - var(--cw) + 6px);justify-content:center;align-content:center}
+.slot{width:var(--cw);height:var(--ch);border:1px dashed var(--line);border-radius:6px;position:relative;display:flex;align-items:center;justify-content:center;color:#5d576e;font-size:10px;text-align:center}
+.slot img,.hand img{width:100%;height:100%;border-radius:5px;display:block}
+.slot.ok{border:2px solid var(--gold);cursor:pointer;box-shadow:0 0 10px #d9b36c66}
+.slot.can{box-shadow:0 0 12px 2px #6fd08c;cursor:pointer}
+.slot.sac img{filter:brightness(.4) sepia(1)}
+.slot.tapped .card{transform:rotate(90deg)}
+.slot{z-index:0}
+.card{position:relative;width:100%;height:100%}
+.under{position:absolute;inset:0;z-index:-1;cursor:pointer}
+.under img{filter:brightness(.8);box-shadow:0 0 5px #000a}
+.face{position:absolute;inset:0;container-type:size;pointer-events:none}
+.mod{position:absolute;display:flex;align-items:center;color:#262322;font-family:"Bahnschrift SemiBold SemiConden","Bahnschrift",sans-serif;font-weight:600;font-stretch:semi-condensed;font-variation-settings:"wght" 600,"wdth" 87.5;line-height:1;white-space:nowrap}
+/* petic: bucata curata din aceeasi carte, pusa peste textul tiparit */
+.patch{position:absolute;background-size:100cqw 100cqh;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.mod.num{top:89.4%;height:4.6%;width:10%;justify-content:center;font-size:4.4cqh}
+.mod.matk{left:14.8%}
+.mod.mhp{left:74.9%}
+.mod.ab{height:2.9%;font-size:2.8cqh}
+.mod.ab.l{left:16.2%}
+.mod.ab.r{right:16.2%}
+.bigcard{position:relative;width:calc(var(--bh) * .7166);flex:none;margin:0 auto;aspect-ratio:746/1041}
+.bigcard[hidden]{display:none}
+/* cartea marita: mouse deasupra = dreapta sus; click dreapta = pe mijloc */
+#zoom{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000b;cursor:pointer}
+#zoom[hidden]{display:none}
+#zoom .bigcard{--bh:min(80vh,125vw);margin:0}
+#zoom #info{font-size:14px;max-width:min(420px,90vw);text-align:center}
+.name{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;white-space:nowrap;font-size:10px;color:var(--txt);background:#000a;border-radius:4px;padding:1px 6px;pointer-events:none}
+.slot.off img{filter:grayscale(1) brightness(.55)}
+.hurt{color:#ff6b6b}
+.badge{position:absolute;bottom:2px;font-weight:700;background:#000;color:#fff;border-radius:4px;padding:0 6px}
+.hp{right:2px;color:#fff;font-size:calc(var(--ch)*.095)}
+.tag{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;white-space:nowrap;background:#000a;color:var(--txt);border-radius:4px;padding:1px 7px;font-size:11px}
+.mini{position:absolute;bottom:20px;left:4px;right:4px;font-size:10px;background:#000d;color:#9fd0ff;border-radius:3px}
+.slot button{position:absolute;bottom:35%;z-index:2}
+.mid{grid-area:3/1/4/6;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.pile{justify-self:center;width:var(--cw);height:var(--ch);position:relative;border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;color:#5d576e;font-size:11px;text-align:center}
+.pile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:5px;opacity:.55}
+.pile span{position:relative}
+.pile.full span{color:var(--txt);background:#000a;border-radius:4px;padding:1px 7px}
+.side{font-size:clamp(11px,1.8vh,15px);min-height:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;min-width:0}
+.hand,.opphand{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:6px;height:var(--peek);padding:0 calc(var(--rw) + 2vw);z-index:5;pointer-events:none}
+.hand{bottom:0}
+.opphand{top:0}
+.hand>div,.opphand>div{position:relative;flex:0 1 var(--cw);min-width:0;height:var(--peek);pointer-events:auto}
+.hand>div{cursor:pointer}
+.hand img{position:absolute;top:0;left:50%;width:var(--hw);height:var(--hh);margin-left:calc(var(--hw)/-2);border-radius:6px;transform-origin:50% 100%;transition:transform .12s}
+.opphand img{position:absolute;bottom:0;left:50%;width:var(--cw);height:var(--ch);margin-left:calc(var(--cw)/-2);object-fit:cover;border-radius:6px;transform:rotate(180deg);opacity:.8}
+.hand{align-items:flex-end}
+.hand img{pointer-events:none}
+.hand>div.sel img{transform:translateY(-14px);box-shadow:0 0 14px var(--gold)}
+.hand{gap:0}
+.hand>div{flex-basis:calc(var(--hw) + 6px)}
+.hand>div{transition:height var(--lift,.3s) ease}
+.hand.up:not(.dragging)>div{height:var(--hh)}
+.hand:not(.dragging)>div:hover{z-index:2}
+.hand>div.no img{filter:brightness(.5)}
+.pl{text-align:center;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:2.2vh 8px;width:100%}
+.pl.act{border-color:var(--gold)}
+.pl b{display:block;margin-bottom:2px}
+.players{position:absolute;left:1vw;top:0;bottom:0;width:var(--rw);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:calc(var(--rw) * .082)}
+.half{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px}
+.half.top{justify-content:flex-end}
+.res{display:flex;justify-content:center;align-items:center;gap:.3em;margin-top:.3em;font-size:1.5em;font-weight:700;color:#1b1b1b}
+.res span{width:1.9em;height:1.9em;display:flex;align-items:center;justify-content:center}
+.heart{padding-bottom:.15em;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'><path fill='%23ff7b7b' d='M12 22C5 16 0 12 0 6.5 0 3 2.8 0 6.3 0 8.8 0 11 1.5 12 3.6 13 1.5 15.2 0 17.7 0 21.2 0 24 3 24 6.5 24 12 19 16 12 22Z'/></svg>") center/contain no-repeat}
+.res .soul{width:1.6em;height:1.6em;margin:0 .15em;border-radius:50%;background:radial-gradient(circle,#c3b87d 25%,#e8c87f)}
+.mana{clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%);background:radial-gradient(circle,#79c996 35%,#8793ae 75%);padding-top:.15em}
+#ctrl{display:flex;flex-direction:column;gap:.5em;width:100%;align-items:stretch}
+#ctrl button{padding:.35em .5em}
+button{background:#2e2a3b;color:var(--txt);border:1px solid var(--gold);border-radius:6px;padding:8px 10px;cursor:pointer;font:inherit}
+button:hover{background:#453d58}
+button:disabled{opacity:.4;cursor:default}
+#preview{width:100%;height:100%;border-radius:10px;display:block}
+#info{font-size:11.5px;color:#c9c2d8;line-height:1.3;background:#14121ae6;border-radius:6px;padding:4px 8px}
+#info:empty{display:none}
+#log{position:fixed;right:1vw;width:var(--rw);top:calc(var(--prev) + 118px);bottom:12px;overflow:auto;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px 8px;font-size:12px;line-height:1.4;color:#c9c2d8}
+#log section{padding:7px 0}
+#log section+section{border-top:1px solid var(--gold)}
+#log h4{color:var(--gold);font-size:13px;text-align:center}
+#log h6{color:var(--txt);font-size:12px;margin-top:4px}
+#log article+article{border-top:1px dashed var(--line);margin-top:6px;padding-top:2px}
+#log h5{color:var(--gold);font-size:10px;text-transform:uppercase;letter-spacing:1px;margin-top:5px}
+#log div div{padding-left:8px}
+#msg{color:#ffb3a7}
+#msg:empty{display:none}
+#end{width:100%;padding:12px 10px;font-size:18px}
+#cover{position:fixed;inset:0;background:#0d0b12;display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;z-index:10}
+#cover[hidden]{display:none}
+.guide{position:fixed;right:1vw;top:calc(var(--prev) + 20px);width:var(--rw);height:90px;overflow:hidden;z-index:7;display:flex;flex-direction:column;justify-content:center;gap:6px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 8px;line-height:1.35}
+#side{position:fixed;right:1vw;top:12px;width:var(--rw);z-index:8;pointer-events:none}
+#side[hidden]{display:none}
+#side .bigcard{width:100%;margin:0}
+.phase{color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.guide #msg:not(:empty)+.hint{display:none}
+.pile.ok{border:2px solid var(--gold);box-shadow:0 0 14px var(--gold);cursor:pointer}
+.pile.ok img{opacity:1}
+#report{position:fixed;inset:0;background:#0d0b12;z-index:11;overflow:auto;padding:24px;user-select:text}
+#report[hidden]{display:none}
+#report>div{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+#report section{background:var(--panel);border-radius:8px;padding:12px 16px;line-height:1.5}
+#report h3{color:var(--gold)}
+#report .bad{border-left:4px solid #ff6b6b}
+#report .mid2{border-left:4px solid #e8c87f}
+#report .good{border-left:4px solid #6fd08c}
+#report nav{display:flex;gap:10px;flex-wrap:wrap}
+#cover h1{color:var(--gold);letter-spacing:8px;font-size:42px}
+#cover img{height:40vh;border-radius:10px}
+#cover .logo{background:#a8602f;border-radius:18px;padding:3vh 4vh;box-shadow:0 10px 40px #000a}
+#cover .logo img{height:auto;width:min(460px,60vw);border-radius:0;display:block}
+#cover .menu{display:flex;flex-direction:column;gap:10px;width:260px;align-items:stretch;text-align:center}
+#cover .menu button{padding:11px;font-size:16px}
+#cover .row{display:flex;gap:8px;justify-content:center;align-items:center;font-size:13px;color:#a59db6}
+#cover .archbar{width:min(1500px,94vw);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;flex:none}
+#cover .archbar button{justify-self:start;padding:8px 18px}
+#cover .archbar b{grid-column:2;color:var(--gold);font-size:20px;letter-spacing:4px;text-transform:uppercase}
+#cover .arch{width:min(1500px,96vw);flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(10,1fr);gap:8px;align-content:start;padding:0 8px 20px}
+#cover .arch img{display:block;width:100%;height:auto;aspect-ratio:746/1041;border-radius:6px;cursor:pointer}
+#cover:has(.arch){justify-content:flex-start;padding-top:14px;gap:12px}
+#cover:has(.arch) .logo{display:none}
+#cover:has(.arch) .err{flex:none}
+/* meniuri: logoul sta fix sus (la o treime de ecran), butoanele incep de la mijloc */
+#cover:has(> .logo):not(:has(.arch, .page, .builder)){justify-content:flex-start;padding-top:50vh;overflow:auto}
+#cover:not(:has(.arch)) > .logo{position:absolute;top:33.333vh;left:50%;transform:translate(-50%,-50%)}
+.ghost{position:fixed;z-index:9;pointer-events:none;perspective:900px}
+.ghost>img,.ghost>.card,.ghost>.card>img{display:block;width:100%;height:100%;border-radius:6px}
+.ghost>.card{position:relative;transform:none}
+.ghost>img,.ghost>.card{box-shadow:0 10px 24px #000b}
+.turn{position:relative;width:100%;height:100%;transform-style:preserve-3d}
+.turn img{position:absolute;inset:0;width:100%;height:100%;border-radius:6px;backface-visibility:hidden}
+.turn .front{transform:rotateY(180deg)}
+.pile img.face{opacity:1;object-fit:contain}
+.pile[data-pile^="dead"].full span{position:absolute;bottom:4px}
+.pile span{z-index:1;background:#000a;border-radius:4px;padding:1px 7px}
+#cover .field{display:flex;align-items:center;justify-content:center;gap:6px;background:#2e2a3b;border:1px solid var(--gold);border-radius:6px;padding:7px;font-size:16px;cursor:text}
+#cover .field input[type=number]{appearance:textfield;-moz-appearance:textfield}
+#cover .field input::-webkit-inner-spin-button,#cover .field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#cover .field input{width:64px;font-size:16px;letter-spacing:0;padding:3px 6px;text-transform:none}
+#cover:has(.page),#cover:has(.builder){justify-content:flex-start;padding-top:14px;gap:12px}
+#cover:has(.page) .logo,#cover:has(.builder) .logo{display:none}
+#cover .tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;flex:none}
+#cover .tabs button.on{background:var(--gold);color:#14121a;font-weight:700}
+#cover .page{width:min(900px,94vw);flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:20px}
+#cover .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 18px;text-align:center}
+#cover .big{font-size:30px;color:var(--gold);font-weight:700}
+#cover .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#cover .grid b{display:block;font-size:22px}
+#cover table{width:100%;border-collapse:collapse;font-size:13px}
+#cover td,#cover th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+#cover .form{display:flex;flex-direction:column;gap:10px;width:260px}
+#cover .form input{width:100%;font-size:16px;letter-spacing:0;text-transform:none}
+#cover .form button{padding:11px;font-size:16px}
+#cover .err{color:#ffb3a7;text-align:center;min-height:18px;font-size:13px}
+#cover .builder{width:min(1600px,97vw);flex:1;min-height:0;display:grid;grid-template-columns:1fr minmax(300px,28vw);gap:12px;padding-bottom:12px}
+#cover .builder section,#cover .search{min-height:0;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+#cover .cards{flex:1;min-height:0;overflow:auto;display:grid;gap:7px;align-content:start}
+#cover #mine{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}
+#cover #results{grid-template-columns:repeat(3,1fr)}
+#cover .cards p{grid-column:1/-1;text-align:center;color:#9d96ad}
+#cover .builder .row{flex-wrap:wrap}
+#cover .builder section select,#cover #dname{font:inherit;font-size:13px;letter-spacing:0;text-transform:none;text-align:left;width:auto;background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#cover .pair{display:flex;gap:8px;flex:none}
+#cover .builder.wide{width:97vw}
+#cover .builder.wide .arch{width:auto;min-height:0;margin:0;grid-template-columns:repeat(8,1fr)}
+#cover .cards img{display:block;width:100%;height:auto;aspect-ratio:746/1041;border-radius:6px;cursor:pointer}
+#cover #results>div{position:relative}
+#cover #results>.in img{outline:3px solid var(--gold);outline-offset:-3px}
+#cover .search input,#cover .search select{width:100%;flex:none;font:inherit;font-size:13px;letter-spacing:0;text-transform:none;text-align:left;background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#cover .search .pair select{flex:1 1 0;width:auto;min-width:0}
+#cover #bk,#esc{position:fixed;top:12px;left:12px;width:auto;margin:0;padding:9px 22px;z-index:3}
+#esc{z-index:8}
+#cover #out{position:fixed;top:12px;right:12px;z-index:3}
+#cover:has(> .result){justify-content:flex-start;padding-top:50vh;overflow:auto}
+#cover .result{position:absolute;top:33.333vh;left:50%;transform:translate(-50%,-50%);margin:0;white-space:nowrap;font-size:min(90px,11vw);letter-spacing:4px}
+#cover .result.won{color:#6fd08c}
+#cover .result.lost{color:#ff6b6b}
+#cover tr[data-game]{cursor:pointer}
+#cover tr[data-game]:hover{background:#ffffff14}
+#cover .page.wide{width:min(1300px,94vw)}
+#cover .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+#cover .tile{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer}
+#cover .tile:hover{border-color:var(--gold)}
+#cover .tile.used{border:2px solid var(--gold)}
+#cover .tile em{font-style:normal;color:var(--gold);padding:8px}
+#cover .fan{display:flex;justify-content:center;padding-left:34px}
+#cover .fan img{width:64px;height:89px;margin-left:-34px;border-radius:5px;box-shadow:0 2px 8px #000a}
+#cover .builder.editor{padding-top:44px}
+#cover .spot{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#cover .spot img{max-width:100%;max-height:100%;width:auto;height:100%;object-fit:contain;border-radius:12px}
+#cover .search{gap:5px;padding:8px}
+#cover .search input,#cover .search select{padding:4px 8px}
+#cover .search .row button{padding:4px 12px}
+#replay{position:fixed;left:1vw;bottom:12px;width:var(--rw);z-index:9;display:flex;flex-direction:column;gap:6px;text-align:center;background:var(--panel);border:1px solid var(--gold);border-radius:8px;padding:8px;font-size:12px}
+#replay[hidden],#invite[hidden]{display:none}
+#replay div{display:flex;gap:4px}
+#replay div button{flex:1;padding:5px 0}
+#replay input{width:100%;accent-color:var(--gold)}
+#invite{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:70;display:flex;gap:10px;align-items:center;background:var(--panel);border:2px solid var(--gold);border-radius:10px;padding:10px 16px}
+#cover input{background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:9px;font:inherit;font-size:18px;letter-spacing:4px;text-align:center;text-transform:uppercase;width:150px;min-width:0}
+#cover .code{font-size:34px;letter-spacing:8px;color:var(--gold);user-select:text}
+.cref{border-bottom:2px dotted;cursor:help;font-weight:600}
+</style></head><body>
+<main id="board"></main>
+<div id="zoom" hidden><div class="bigcard"><img id="preview" src="back.jpg" alt=""><div id="bigface"></div></div><div id="info"></div></div><div id="side" hidden></div>
+<div id="log"></div>
+
+<div id="guide" class="guide"><div class="phase"></div><div id="msg"></div><div class="hint"></div></div>
+<div hidden><button id="end">Skip</button></div>
+<div id="cover"></div>
+<div id="report" hidden></div>
+<button id="esc">Back</button>
+<div id="replay" hidden><div><button id="rp-first">«</button><button id="rp-prev">‹</button><button id="rp-play">❚❚</button><button id="rp-next">›</button><button id="rp-last">»</button></div><input id="rp-pos" type="range" min="0" value="0"><span id="rp-text"></span><button id="rp-exit">Exit replay</button></div>
+<div id="invite" hidden></div>
+<script src="game.js"></script>
+<script src="ai.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="net.js"></script>
+<script src="config.js"></script>
+<script src="account.js"></script>
+<script>
+const T = Tekton, C = T.CARDS, $ = id => document.getElementById(id);
+const src = id => 'carti/' + String(id).padStart(3, '0') + '.jpg';
+const HELP = { Awake:'can attack immediately', Tired:'stays tapped for one extra turn', Slip:'50% chance to deflect each attack', Erratic:'50% chance to deal no damage', Fast:'strikes first', Slow:'strikes last', Sleepy:"can't attack for two rounds", Untired:"doesn't tap: can still defend after attacking", Blockade:"once attacked, it and its line can't be attacked again until the round after next", Sick:'loses 1 health each round', Flying:'can attack any line', Fear:'attacks only after being attacked', Sacrificed:'double damage if it dies blocking', Unyielding:"only wounds if attack > target's health", Bulk:'only wounded by attack > its health' };
+let sel = null, sac = [], first = null, atkSel = null;
+let vsAI = false, busy = false, timer = null;
+let frames = [], replay = null;   // cadrele partidei si reluarea ei
+const HUMAN = 0, BOT = 1;
+const view = () => replay ? replay.me : online ? online.me : vsAI ? HUMAN : T.G.cur;   // cine sta jos
+let online = null;   // { me, sent } cand joci online
+const RED = '#ff6b6b', BLUE = '#5aa9ff';
+const colorsFor = me => me === 1 ? [BLUE, RED] : [RED, BLUE];
+let colors = colorsFor(0);
+const nameHtml = i => `<span style="color:${colors[i]}">${T.G.players[i].name}</span>`;
+// linia din jurnal: numele jucatorilor si ale cartilor in culoarea fiecaruia
+const logHtml = t => t.replace(/⟪(\d)⟫/g, (m, i) => nameHtml(+i)).replace(/⟦([^⟧]*)⟧/g, (m, data) => {
+  const [id, pi] = data.split(',');
+  return `<span class="cref" style="color:${colors[pi]}" data-ref="${data}">${C[id].name}</span>`;
+});
+const msgEl = $('msg'), endBtn = $('end');
+const STEPS = [['untap','Untap'],['draw','Draw a card'],['play','Play cards'],['attack','Attack']];
+const HINT = { untap:'Click your tapped cards to untap them.', draw:'Click your deck to draw a card.', play:'Play cards, then attack. Drag your creature onto Dead to get 1 Soul Coin.', attack:'Drag a creature onto your opponent, or press Skip to end your turn.' };
+const early = () => T.G.phase === 'untap' || T.G.phase === 'draw';
+let handUp = false, thrown = null;
+// etichete desenate pe carte doar unde s-a schimbat ceva fata de cartea tiparita
+function face(id, st, wounds) {
+  const card = C[id], f = el('face');
+  // acopera o zona (in procente din carte) cu o zona goala de pe aceeasi carte
+  // slice = cat de lata e fasia copiata; o fasie ingusta intinsa nu ia cu ea marginea casutei
+  const patch = (x, y, w, h, fromX, slice = w) => {
+    const d = el('patch'), k = w / slice;
+    d.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${h}%;background-image:url(${src(id)});background-size:${100 * k}cqw 100cqh;background-position:-${fromX * k}cqw -${y}cqh`;
+    f.append(d);
+  };
+  const num = (cls, now) => {
+    cls === 'atk' ? patch(17.3, 89.4, 5, 4.6, 14.8, 1.2) : patch(77.4, 89.4, 5, 4.6, 75.4, 1.2);
+    f.append(el('mod num m' + cls, now));
+  };
+  if (card.type === 'structure') { if (wounds) num('hp', card.hp - wounds); return f; }
+  if (!st) return f;
+  if (st.atk !== card.atk) num('atk', st.atk);
+  if (st.hp !== card.hp) num('hp', st.hp);
+  [['l', st.str, card.s], ['r', st.weak, card.w]].forEach(([side, list, printed]) => {
+    // abilitatea tiparita ramane cum e; cele primite se scriu deasupra ei
+    const kept = printed && list.includes(printed);
+    if (printed && !kept) patch(side === 'l' ? 15.5 : 68, 83.4, 17, 3.2, 40);
+    list.filter(a => a !== printed).forEach((a, i) => {
+      const m = el('mod ab ' + side, a);
+      m.style.top = (83.5 - (i + (kept ? 1 : 0)) * 3) + '%';
+      f.append(m);
+    });
+  });
+  return f;
+}
+function hide() { $('side').hidden = true; }
+// cartea mare din dreapta sus; se copiaza dupa ce e completata si nota de sub ea
+function mirror() {
+  if (!T.G || !$('cover').hidden) return;
+  $('side').replaceChildren($('zoom').querySelector('.bigcard').cloneNode(true));
+  $('side').hidden = false;
+}
+function openZoom(mode) { $('zoom').className = mode; $('zoom').hidden = false; }
+function closeZoom() { $('zoom').hidden = true; }
+function info(id, st, wounds) {
+  $('preview').src = src(id);
+  queueMicrotask(mirror);
+  $('bigface').replaceChildren(face(id, st, wounds));
+  const ab = st ? [...st.str, ...st.weak] : [C[id].s, C[id].w, C[id].fx && C[id].fx.s, C[id].fx && C[id].fx.w].filter(Boolean);
+  $('info').innerHTML = ab.map(a => '<b>' + a + '</b>: ' + HELP[a]).join('<br>');
+}
+function el(cls, html) { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; return d; }
+function say(t) { msgEl.textContent = t || ''; }
+function reset() { sel = null; sac = []; first = null; atkSel = null; }
+
+function tryPlay(t) {
+  const err = T.play(sel, t, sac);
+  if (err) say(err); else { reset(); say(''); }
+  render();
+}
+function whyBlocked(from, to) {
+  const a = C[T.G.players[T.G.cur].field[from].c.id], foe = T.G.players[1 - T.G.cur].field[to], d = C[(foe.c && !foe.c.tapped ? foe.c : foe.s).id];
+  return `${a.el} can't attack ${d.el} without a ${a.el} structure on your line.`;
+}
+function doAttack(from, to) {
+  if (T.attack(from, to)) { reset(); say(''); } else say(T.blocked(from, to) ? whyBlocked(from, to) : "That attack isn't allowed (only Flying attacks another line).");
+  render();
+}
+// pe un slot fara structura, Burrow tinteste enchantment-ul
+function zoneFor(side, li, zone) {
+  const s = T.G.players[side].field[li];
+  return sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'enemyCard' && zone === 's' && !s.s ? 'e' : zone;
+}
+function click(side, li, zone) {
+  if (busy) return;
+  const G = T.G, mine = side === G.cur, slot = G.players[side].field[li];
+  if (G.phase === 'untap') { if (mine && zone === 'c' && T.untap(li)) say(''); return render(); }
+  if (G.phase === 'draw') { say('Draw a card from your deck first.'); return; }
+  if (sel === null) {
+    if (atkSel !== null && !mine) return doAttack(atkSel, li);
+    if (mine && zone === 'c' && slot.c) {
+      if (atkSel === li) return doAttack(li, li);
+      if (!T.canAttack(li)) say(T.blocked(li, li) ? whyBlocked(li, li) : "This creature can't attack right now.");
+      else if (T.stats(side, li).has('Flying')) { atkSel = li; say('Flying: choose the line to attack.'); }
+      else return doAttack(li, li);
+    }
+    return render();
+  }
+  const id = G.players[G.cur].hand[sel], need = T.need(id);
+  if (need === 'none') return;
+  if (need === 'emptyLane') {
+    if (!mine || zone !== 'c') return;
+    if (slot.c && T.fresh(li)) { say("You can't sacrifice a creature you placed this turn."); return; }
+    if (slot.c) { sac.includes(li) ? sac.splice(sac.indexOf(li), 1) : sac.push(li); return render(); }
+    return tryPlay({ lane: li });
+  }
+  if (need === 'twoOwn') {
+    if (!mine || zone !== 'c') return;
+    if (first === null) { first = li; say('Choose the second slot.'); return render(); }
+    return tryPlay({ lane: first, lane2: li });
+  }
+  const zones = { ownCreature: 'c', anyCreature: 'c', structureLane: 's', enchantLane: 's' };
+  if (zones[need] && zone !== zones[need]) return;
+  tryPlay({ side, lane: li, zone: zoneFor(side, li, zone) });
+}
+function drop(side, li, zone) {
+  if (busy) return;
+  const G = T.G, mine = side === G.cur, slot = G.players[side].field[li];
+  if (sel === null) { if (atkSel !== null && !mine) doAttack(atkSel, li); return; }
+  const id = G.players[G.cur].hand[sel], need = T.need(id);
+  if (need === 'none') return tryPlay({});
+  if (need === 'emptyLane' && mine && zone === 'c' && slot.c) {
+    // tras peste o creatura proprie: o sacrifica si pune cartea in locul ei
+    if (T.fresh(li)) return say("You can't sacrifice a creature you placed this turn.");
+    if (!sac.includes(li)) {
+      if (G.players[side].coins >= C[id].cost) return say('That line is taken.');
+      sac.push(li);
+    }
+    if (T.check(sel, { lane: li }, sac) === null) return tryPlay({ lane: li });
+    say('More sacrifices needed: drag the card again.'); return render();
+  }
+  click(side, li, zone);
+}
+function isTarget(side, li, zone) {
+  const G = T.G, p = G.players[G.cur], mine = side === G.cur;
+  if (G.phase === 'untap') return !busy && mine && zone === 'c' && T.toUntap().includes(li);
+  if (sel === null) return atkSel !== null && !mine && zone === 'c' && (atkSel === li || T.stats(G.cur, atkSel).has('Flying')) && !T.blocked(atkSel, li);
+  const id = p.hand[sel], n = T.need(id);
+  if (n === 'emptyLane') return mine && zone === 'c' && !p.field[li].c && T.check(sel, { lane: li }, sac) === null;
+  if (n === 'twoOwn') return mine && zone === 'c' && p.mana >= C[id].cost && li !== first;
+  const z = { ownCreature: 'c', anyCreature: 'c', structureLane: 's', enchantLane: 's' }[n];
+  if (z && zone !== z) return false;
+  return n !== 'none' && T.check(sel, { side, lane: li, zone: zoneFor(side, li, zone) }, []) === null;
+}
+// actualizeaza evidentierea fara sa redeseneze (ca sa nu se rupa drag-ul)
+function highlight() {
+  document.querySelectorAll('.slot').forEach(d => {
+    const [side, li, zone] = d.dataset.pos.split('-');
+    d.classList.toggle('ok', isTarget(+side, +li, zone));
+  });
+}
+function slotEl(side, li, zone) {
+  const G = T.G, slot = G.players[side].field[li], d = el('slot'), mine = side === G.cur;
+  const top = slot.es[slot.es.length - 1];
+  const card = zone === 'c' ? slot.c : (slot.s || top);
+  d.dataset.pos = side + '-' + li + '-' + zone;
+  if (card) {
+    let st = null, wounds = 0;
+    if (zone === 'c') { st = T.stats(side, li); wounds = slot.c.wounds; }
+    else if (slot.s) wounds = slot.s.wounds;
+    const wrap = (id, extra) => { const w = el('card', `<img src="${src(id)}" draggable="false">`); if (extra) w.append(extra); return w; };
+    d.append(wrap(card.id, face(card.id, st, wounds)));
+    const show = () => {
+      info(card.id, st, wounds);
+      const under = zone === 'c' ? slot.c.arts : slot.es.map(e => e.id);
+      if (slot.s && zone === 's' && slot.es.length && slot.c && !T.enchantApplies(slot)) $('info').innerHTML = 'Enchantment inactive: different element.<br>' + $('info').innerHTML;
+      if (under.length && (zone === 'c' || slot.s)) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + under.map(a => C[a].name).join(', ');
+    };
+    // cartile atasate stau dedesubt si ies pe dreapta
+    const behind = zone === 'c' ? slot.c.arts : slot.es.map(e => e.id).slice(0, slot.s ? undefined : -1);
+    behind.forEach((id, i) => {
+      const u = el('under'), k = Math.min(i + 1, 3);
+      u.dataset.id = id;
+      u.append(wrap(id));
+      u.style.transform = `translate(${k * 13}%, ${-k * 3}%)`;
+      u.style.zIndex = -i - 1;
+      u.onmouseenter = () => info(id);
+      u.onmouseleave = show;
+      d.append(u);
+    });
+    if (zone === 'c') {
+      const fights = mine && !busy && sel === null && T.canAttack(li);
+      if (fights) d.classList.add('can');
+      // o creatura proprie poate fi trasa: spre adversar ca sa atace, peste Dead ca s-o sacrifici
+      if (mine && !busy && sel === null && (fights || G.phase === 'play')) {
+        d.draggable = true;
+        d.ondragstart = e => {
+          reset(); if (fights) atkSel = li; thrown = li; e.dataTransfer.setData('text', 'a'); highlight();
+          if (T.G.phase === 'play') q(`[data-pile="dead-${side}"]`).classList.add('ok');
+        };
+        d.ondragend = () => {
+          thrown = null; q(`[data-pile="dead-${side}"]`)?.classList.remove('ok');
+          if (atkSel !== null) { atkSel = null; highlight(); }
+        };
+      }
+      if (slot.c.tapped) d.classList.add('tapped');
+      if (mine && sac.includes(li)) {
+        d.classList.add('sac');
+        const b = document.createElement('button'); b.textContent = 'Place here';
+        b.onclick = e => { e.stopPropagation(); tryPlay({ lane: li }); };
+        d.append(b);
+      }
+    }
+    d.onmouseenter = show;
+  } else d.textContent = zone === 'c' ? 'Creature & Artifact' : 'Structure & Enchantment';
+  if (isTarget(side, li, zone)) d.classList.add('ok');
+  d.onmouseleave = hide;
+  d.onclick = () => click(side, li, zone);
+  d.ondragover = e => e.preventDefault();
+  d.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone); dropped = false; };
+  return d;
+}
+const at = (node, row, col) => { node.style.gridArea = row + ' / ' + col; return node; };
+// doar deck-ul arata spatele cartii; Dead Zone ramane un loc simplu
+// dead: ultima carte aruncata sta deasupra, cu fata in sus
+function deadPile(pi) {
+  const dead = T.G.players[pi].dead, d = el('pile' + (dead.length ? ' full' : ''), `<span>Dead · ${dead.length}</span>`);
+  d.dataset.pile = 'dead-' + pi;
+  dead.slice(-2).forEach((id, i, two) => {
+    const img = document.createElement('img'); img.src = src(id); img.draggable = false;
+    img.className = i === two.length - 1 ? 'face top' : 'face';
+    d.insertBefore(img, d.querySelector('span'));
+  });
+  if (pi === view()) {
+    d.ondragover = e => e.preventDefault();
+    d.ondrop = e => {
+      e.preventDefault(); e.stopPropagation();
+      if (busy || thrown === null) return;
+      const li = thrown; thrown = null; reset(); dropped = true;
+      say(T.sacrifice(li) || ''); render(); dropped = false;
+    };
+  }
+  if (dead.length) { const id = dead[dead.length - 1]; d.onmouseenter = () => info(id); d.onmouseleave = hide; }
+  return d;
+}
+function pile(label, count, pi) {
+  const full = label === 'Deck' && count > 0;
+  const d = el('pile' + (full ? ' full' : ''), (full ? '<img src="back.jpg" draggable="false">' : '') + `<span>${label} · ${count}</span>`);
+  d.dataset.pile = 'deck-' + pi;
+  return d;
+}
+function panel(i) {
+  const p = T.G.players[i];
+  return el('pl' + (i === T.G.cur ? ' act' : ''), `<b>${nameHtml(i)}</b>
+    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max 5)">${p.coins}</span><span class="mana" title="Mana (max 10)">${p.mana}</span></div>${p.loan ? `debt: ${p.loan} turns` : ''}`);
+}
+// jurnalul: tura cea mai noua sus, in fiecare tura actiunile grupate pe faze
+const PHASE = { start:'Start of turn', untap:'Untap', draw:'Draw', play:'Play', attack:'Attack' };
+function renderLog() {
+  const G = T.G, turns = [];
+  for (let i = G.log.length - 1; i >= 0; i--) {
+    const ph = G.logPh[i];
+    if (ph === 'turn' || !turns.length) {
+      const m = G.log[i].match(/Turn (\d+): (.*)/);
+      turns.push({ round: Math.ceil((m ? +m[1] : 1) / 2), title: G.log[i].replace('— ', '').replace(':', ' -'), lines: {} });
+      continue;
+    }
+    const lines = turns[turns.length - 1].lines;
+    (lines[ph] = lines[ph] || []).push(G.log[i]);
+  }
+  // doua ture fac o runda; o faza in care nu s-a intamplat nimic nu apare
+  const rounds = [];
+  turns.forEach(t => {
+    const last = rounds[rounds.length - 1];
+    if (last && last.n === t.round) last.turns.push(t); else rounds.push({ n: t.round, turns: [t] });
+  });
+  // cronologic, de sus in jos; ramane lipit de ultimul rand daca nu ai dat scroll in sus
+  const box = $('log'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 30, was = box.scrollTop;
+  box.innerHTML = rounds.map(r => `<section><h4>Round ${r.n}</h4>` +
+    r.turns.map(t => `<article><h6>${logHtml(t.title)}</h6>` +
+      Object.keys(PHASE).filter(k => t.lines[k])
+        .map(k => `<div><h5>${PHASE[k]}</h5>${t.lines[k].map(l => `<div>${logHtml(l)}</div>`).join('')}</div>`).join('') + '</article>').join('') +
+    '</section>').join('');
+  box.scrollTop = atEnd ? box.scrollHeight : was;
+}
+// tii mouse-ul pe numele unei carti: o vezi asa cum era atunci
+function infoRef(d) {
+  const [id, , atk, hp, max, str, weak] = d.split(',');
+  const list = x => x ? x.split('|') : [];
+  if (atk) info(+id, { atk: +atk, hp: +hp, max: +max, str: list(str), weak: list(weak) }, max - hp);
+  else info(+id, null, max ? max - hp : 0);
+}
+$('log').addEventListener('mouseover', e => {
+  const d = e.target.dataset.ref;
+  if (d) infoRef(d);
+});
+$('log').addEventListener('mouseout', e => { if (e.target.dataset.ref) hide(); });
+// pasii facuti automat, fiecare cu butonul lui
+const AUTO = [['untap','Auto untap'],['draw','Auto draw'],['attack','Auto attack'],['skip','Auto skip']];
+const auto = { untap:false, draw:false, attack:false, skip:true };
+try { Object.assign(auto, JSON.parse(localStorage.getItem('tektonAuto3'))); } catch (e) {}
+let autoTimer = null;
+// mai exista vreo carte care poate fi pusa? (si prin sacrificarea unei creaturi)
+function hasPlay() {
+  const p = T.G.players[T.G.cur];
+  if (TektonAI.moves().some(m => m.type === 'play')) return true;
+  return T.G.phase === 'play' && p.field.some(s => s.c) && p.hand.some(id => C[id].type === 'creature' && p.coins + T.sacValue([0,1,2,3]) >= C[id].cost);
+}
+function autoAttack() {
+  for (let li = 0; li < 4; li++) if (T.canAttack(li)) {
+    const lanes = T.stats(T.G.cur, li).has('Flying') ? [li, 0, 1, 2, 3] : [li];
+    if (lanes.some(to => T.attack(li, to))) return true;
+  }
+  return false;
+}
+function autoStep() {
+  const G = T.G;
+  if (busy || G.winner !== null || !$('cover').hidden) return;
+  if (G.phase === 'untap') { if (auto.untap) { T.untap(T.toUntap()[0]); render(); } return; }
+  if (G.phase === 'draw') { if (auto.draw) { T.drawStep(); openRecord(); render(); } return; }
+  if (hasPlay()) return;
+  if ([0,1,2,3].some(li => T.canAttack(li))) { if (auto.attack && autoAttack()) { reset(); render(); } return; }
+  if (auto.skip) endBtn.onclick();
+}
+// animatii: compara starea de dinainte cu cea de acum si plimba cartile intre locurile lor
+let animSec = 2, lastSnap = null, dropped = false;
+try { const v = parseFloat(localStorage.getItem('tektonAnim2')); if (v >= 0 && v <= 10) animSec = v; } catch (e) {}
+// sunete facute pe loc din browser, fara fisiere
+let volume = 100, audio = null, noise = null, paper = null;
+try { const v = parseInt(localStorage.getItem('tektonSound'), 10); if (v >= 0 && v <= 100) volume = v; } catch (e) {}
+function wake() {
+  try {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      noise.getChannelData(0).forEach((v, i, d) => d[i] = Math.random() * 2 - 1);
+      // fosnet de hartie: zgomot rupt in granule mici, cu cate un pocnet
+      paper = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      let left = 0, amp = 0;
+      paper.getChannelData(0).forEach((v, i, d) => {
+        if (!left--) { left = 20 + Math.random() * 220 | 0; amp = Math.random() ** 2.5; }
+        d[i] = (Math.random() * 2 - 1) * amp * 1.8 + (Math.random() < .0015 ? (Math.random() - .5) * 1.6 : 0);
+      });
+    }
+    if (audio.state === 'suspended') audio.resume();
+  } catch (e) { audio = null; }
+}
+document.addEventListener('pointerdown', wake, true);
+document.addEventListener('keydown', wake, true);
+function snd(name, delay = 0) {
+  if (!audio || !volume) return;
+  const t = audio.currentTime + delay, k = volume / 100;
+  const env = (node, peak, len, at = t) => {
+    const g = audio.createGain();
+    g.gain.setValueAtTime(.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak * k, at + .012);
+    g.gain.exponentialRampToValueAtTime(.0001, at + len);
+    node.connect(g); g.connect(audio.destination); node.start(at); node.stop(at + len + .02);
+  };
+  const hiss = (type, f1, f2, peak, len, at = t, src_ = noise) => {
+    const n = audio.createBufferSource(), f = audio.createBiquadFilter();
+    n.buffer = src_; f.type = type; f.Q.value = .7;
+    f.frequency.setValueAtTime(f1, at); f.frequency.exponentialRampToValueAtTime(f2, at + len);
+    n.connect(f);
+    env({ connect: g => f.connect(g), start: a => n.start(a, Math.random() * .4), stop: a => n.stop(a) }, peak, len, at);
+  };
+  const tone = (wave, f1, f2, peak, len) => {
+    const o = audio.createOscillator(); o.type = wave;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + len);
+    env(o, peak, len);
+  };
+  const rustle = (f1, f2, peak, len, wait = 0) => hiss('bandpass', f1, f2, peak, len, t + wait, paper);
+  // cartile suna a hartie
+  if (name === 'draw') { rustle(1800, 5200, .9, .26); rustle(4200, 3000, .6, .07, .22); }
+  if (name === 'move') rustle(3800, 1600, .65, .3);
+  if (name === 'place') { hiss('lowpass', 2600, 700, .6, .07); rustle(3000, 2000, .8, .12, .01); }
+  if (name === 'dead') { rustle(3200, 900, .9, .38); rustle(2000, 700, .6, .2, .14); }
+  if (name === 'tap') rustle(3000, 4500, .55, .11);
+  // atacul: suierat, lovitura si un zanganit scurt de lama
+  if (name === 'attack') {
+    hiss('bandpass', 500, 3200, .4, .16);
+    hiss('lowpass', 2400, 250, .6, .22, t + .14);
+    [[150, 45, .55, .2, 'sine'], [1900, 1500, .08, .25, 'square'], [2870, 2500, .05, .2, 'square']].forEach(([f1, f2, peak, len, wave]) => {
+      const o = audio.createOscillator(); o.type = wave;
+      o.frequency.setValueAtTime(f1, t + .14); o.frequency.exponentialRampToValueAtTime(f2, t + .14 + len);
+      env(o, peak, len, t + .14);
+    });
+  }
+}
+const flights = new Set();
+const drawing = () => [...flights].some(f => f.draw);
+const stepDelay = () => Math.max(900, animSec * 1000 + 150);
+function dropFlights() { flights.forEach(f => f.ghost.remove()); flights.clear(); lastSnap = null; }
+function snap() {
+  const items = {};
+  T.G.players.forEach((p, pi) => p.field.forEach((s, li) => {
+    const put = (key, zone, id, more) => items[key] = Object.assign({ pi, li, zone, id }, more);
+    if (s.c) { put('c' + s.c.uid, 'c', s.c.id, { tapped: s.c.tapped, wounds: s.c.wounds }); s.c.arts.forEach((id, k) => put('a' + s.c.uid + ':' + k, 'c', id, { under: true })); }
+    if (s.s) put('s' + pi + ':' + s.s.id, 's', s.s.id, { wounds: s.s.wounds });
+    s.es.forEach(e => put('e' + pi + ':' + li + ':' + e.id + ':' + e.placed, 's', e.id, { under: !!s.s }));
+  }));
+  return { items, logLen: T.G.log.length, pl: T.G.players.map(p => ({ hand: p.hand.slice(), deck: p.deck.length, dead: p.dead.length, life: p.life })) };
+}
+const q = sel => document.querySelector('#board ' + sel);
+const handImg = i => q(`.hand > div:nth-child(${i + 1}) img`);
+const slotCard = it => () => q(`[data-pos="${it.pi}-${it.li}-${it.zone}"] > .card`);
+const rectOf = node => node && node.getBoundingClientRect();
+const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+// under = locul cartii de dedesubt: zboara intai pe langa carte, apoi aluneca sub ea
+function fly(from, to, content, hideTarget, delay = 0, flip = null, under = false) {
+  const target = to();
+  let end = rectOf(target) || rectOf(q(`[data-pos]`));
+  if (!from || !target) return;
+  let aside = 0;
+  if (under) {
+    const slot = rectOf(target.closest('.slot'));
+    aside = slot.left + slot.width * .8 - end.left;
+    end = { left: slot.left + slot.width * .8, top: slot.top, width: slot.width, height: slot.height };
+  }
+  const ghost = el('ghost'), ms = animSec * 1000, opt = { duration: under ? ms * .65 : ms, delay, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'both' };
+  if (flip) {
+    const turn = el('turn', `<img src="back.jpg"><img class="front" src="${flip}">`);
+    ghost.append(turn);
+    turn.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(180deg)' }], opt);
+  } else ghost.append(content);
+  document.body.append(ghost);
+  const f = { ghost, to: hideTarget ? to : () => null, draw: !!flip };
+  flights.add(f);
+  ghost.animate([box(from), box(end)], opt).finished.then(() => {
+    ghost.remove(); flights.delete(f);
+    const t = f.to(); if (t) t.style.visibility = '';
+    if (under && t) {
+      const rest = t.style.transform;
+      t.animate([{ transform: `translate(${aside}px, 0px)` }, { transform: rest }], { duration: ms * .35, easing: 'ease-out' });
+    }
+  }).catch(() => {});
+}
+const image = src_ => () => { const i = document.createElement('img'); i.src = src_; return i; };
+// handWas = unde erau cartile din mana inainte de redesenare
+function animate(was, handWas) {
+  const now = snap(), a = view(), G = T.G;
+  if (was) {
+    const moving = animSec > 0, land = moving ? animSec * .92 : 0;
+    // mana trasa cu mouse-ul nu mai are animatie: cartea e deja unde ai pus-o
+    const byHand = pi => pi === a && dropped;
+    const sounds = new Map();
+    const play = (name, at_ = 0) => sounds.set(name + at_, [name, at_]);
+    const oppCard = () => rectOf(q(`.opphand > div:nth-child(${Math.ceil(G.players[1 - a].hand.length / 2) || 1}) img`)) || { left: innerWidth / 2 - 40, top: -100, width: 80, height: 112 };
+    const fromHand = (pi, id) => !moving || byHand(pi) ? null : pi === a ? handWas[was.pl[pi].hand.indexOf(id)] : oppCard();
+    // puse pe masa sau mutate
+    Object.entries(now.items).forEach(([key, it]) => {
+      const old = was.items[key], target = slotCard(it);
+      if (!old) {
+        play('move'); play('place', byHand(it.pi) ? 0 : land);
+        const from = fromHand(it.pi, it.id);
+        const beneath = () => q(`[data-pos="${it.pi}-${it.li}-${it.zone}"] > .under[data-id="${it.id}"]`);
+        if (from && it.under && beneath()) fly(from, beneath, image(src(it.id))(), true, 0, null, true);
+        else if (from) fly(from, target, image(src(it.id))(), true);
+      } else if (!it.under && (old.pi !== it.pi || old.li !== it.li)) {
+        play('move');
+        const t = target();
+        if (t && moving) fly(rectOf(q(`[data-pos="${old.pi}-${old.li}-${old.zone}"]`)), target, t.cloneNode(true), true);
+      } else if (it.tapped !== undefined && it.tapped !== old.tapped) {
+        play('tap');
+        const slot = q(`[data-pos="${it.pi}-${it.li}-${it.zone}"]`);
+        if (slot && moving) slot.querySelectorAll('.card').forEach(t => t.animate([{ transform: `rotate(${old.tapped ? 90 : 0}deg)` }, { transform: `rotate(${it.tapped ? 90 : 0}deg)` }], { duration: animSec * 1000, easing: 'ease-in-out' }));
+      }
+    });
+    const gone = Object.entries(was.items).filter(([key]) => !now.items[key]).map(x => x[1]);
+    G.players.forEach((p, pi) => {
+      // aruncate la dead
+      p.dead.slice(was.pl[pi].dead).forEach((id, k, all) => {
+        let i = gone.findIndex(it => it.id === id && it.pi === pi);
+        if (i < 0) i = gone.findIndex(it => it.id === id);
+        play('dead', byHand(pi) ? 0 : land);
+        const from = !moving || byHand(pi) ? null : i >= 0 ? rectOf(q(`[data-pos="${gone[i].pi}-${gone[i].li}-${gone[i].zone}"]`))
+          : was.pl[pi].hand.includes(id) && !p.hand.includes(id) ? fromHand(pi, id) : null;
+        if (i >= 0) gone.splice(i, 1);
+        fly(from, () => q(`[data-pile="dead-${pi}"] .top`), image(src(id))(), k === all.length - 1, k * 90);
+      });
+      // trase din deck
+      let drawn = was.pl[pi].deck - p.deck.length;
+      if (drawn <= 0) return;
+      for (let k = 0; k < drawn; k++) play('draw', k * .15);
+      if (!moving) return;
+      const deck = rectOf(q(`[data-pile="deck-${pi}"]`)), old = was.pl[pi].hand.slice();
+      let n = 0;
+      if (pi === a) p.hand.forEach((id, i) => {
+        const at_ = old.indexOf(id);
+        if (at_ >= 0) return old.splice(at_, 1);
+        if (n < drawn) fly(deck, () => handImg(i), null, true, n++ * 150, src(id));
+      });
+      else for (; n < drawn; n++) { const i = p.hand.length - 1 - n; if (i >= 0) fly(deck, () => q(`.opphand > div:nth-child(${i + 1}) img`), image('back.jpg')(), true, n * 150); }
+    });
+    if (G.logPh.slice(0, Math.max(0, now.logLen - was.logLen)).includes('attack')) play('attack');
+    sounds.forEach(([name, at_]) => snd(name, at_));
+  }
+  dropped = false;
+  // cartile inca in zbor raman ascunse la destinatie
+  flights.forEach(f => { const t = f.to(); if (t) t.style.visibility = 'hidden'; });
+  lastSnap = now;
+}
+function render() {
+  clearTimeout(autoTimer);
+  if (replay) busy = true;
+  const G = T.G, a = view(), b = 1 - a, p = G.players[a], o = G.players[b], board = $('board');
+  const was = lastSnap, handWas = [...board.querySelectorAll('.hand img')].map(rectOf);
+  board.textContent = '';
+  if (!busy) hide();
+  // adversarul sus: deck si dead in stanga, datele in dreapta; jucatorul de jos invers
+  [[b, 's', 1], [b, 'c', 2], [a, 'c', 4], [a, 's', 5]].forEach(([side, zone, row]) => {
+    for (let i = 0; i < 4; i++) board.append(at(slotEl(side, i, zone), row, i + 1));
+  });
+  board.append(el('mid'));
+  board.append(at(pile('Deck', o.deck.length, b), 1, 5), at(deadPile(b), 2, 5));
+  // datele jucatorilor in stanga: adversarul deasupra liniei de mijloc, tu dedesubt
+  const left = el('players'), top = el('half top'), bottom = el('half');
+  top.append(panel(b)); bottom.append(panel(a));
+  const guide = $('guide');
+  const name = busy ? (online ? 'Opponent' : 'Computer') : STEPS.find(x => x[0] === G.phase)[1];
+  guide.firstElementChild.textContent = name;
+  guide.lastElementChild.textContent = busy ? (online ? 'Waiting for their turn to end…' : 'Taking its turn…') : HINT[G.phase];
+  if (replay) {
+    guide.firstElementChild.textContent = 'Replay';
+    guide.lastElementChild.textContent = 'Watch the game again, step by step.';
+  }
+  left.append(top, endBtn, bottom); board.append(left);
+  const myDeck = pile('Deck', p.deck.length, a);
+  if (G.phase === 'draw' && !busy) {
+    myDeck.classList.add('ok');
+    myDeck.onclick = () => { T.drawStep(); openRecord(); say(''); render(); };
+  }
+  board.append(at(deadPile(a), 4, 5), at(myDeck, 5, 5));
+  const back = el('opphand');
+  o.hand.forEach(() => back.append(el('', '<img src="back.jpg" draggable="false">')));
+  board.append(back);
+  const hand = el('hand');
+  p.hand.forEach((id, i) => {
+    const c = C[id], d = el(i === sel ? 'sel' : '', `<img src="${src(id)}">`);
+    const afford = c.type === 'creature' ? p.coins + T.sacValue([0,1,2,3]) >= c.cost : p.mana >= c.cost;
+    if (!afford) d.classList.add('no');
+    d.onmouseenter = () => info(id);
+    d.onmouseleave = hide;
+    d.draggable = true;
+    d.firstChild.draggable = false;
+    d.ondragstart = e => {
+      if (busy || early()) { if (!busy) say(HINT[T.G.phase]); return e.preventDefault(); }
+      if (sel !== i) { reset(); sel = i; }
+      e.dataTransfer.setData('text', 'c');
+      // imaginea trasa = cartea; mana coboara ca sa nu acopere masa
+      e.dataTransfer.setDragImage(d.firstChild, d.firstChild.offsetWidth / 2, d.firstChild.offsetHeight / 2);
+      setTimeout(() => hand.classList.add('dragging'), 0);
+      hand.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
+      d.classList.add('sel'); info(id); highlight();
+    };
+    d.ondragend = () => hand.classList.remove('dragging');
+    d.onclick = () => {
+      if (busy) return;
+      if (early()) return say(HINT[T.G.phase]);
+      const was = sel === i; reset(); say('');
+      if (T.G.phase === 'attack') { say("You can't play cards after attacking."); return render(); }
+      if (!afford) { say(c.type === 'creature' ? "You can't play this card: not enough Soul Coins." : "You can't play this card: not enough Mana."); return render(); }
+      if (!was) {
+        sel = i;
+        const n = T.need(id);
+        if (n === 'none') say('Click the card again to play it.');
+        else if (c.type === 'creature') say('Choose a slot. Click your creatures to sacrifice them.');
+        else say('Choose a target (highlighted in gold).');
+      } else if (T.need(id) === 'none') { sel = i; return tryPlay({}); }
+      render();
+    };
+    hand.append(d);
+  });
+  const myDraw = was && animSec > 0 && was.pl[a].deck > p.deck.length;
+  if (myDraw || drawing()) handUp = false;
+  if (handUp) hand.classList.add('up');
+  board.append(hand);
+  animate(was, handWas);
+  renderLog();
+  endBtn.disabled = busy;
+  if (replay) return replayBar();
+  const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
+  if (frame !== frames[frames.length - 1]) frames.push(frame);
+  if (G.winner !== null) { closeRecord(); endScreen(); }
+  else if (!busy) autoTimer = setTimeout(autoStep, stepDelay());
+  if (online) sync();
+}
+function cover(title, label, fn) {
+  const c = $('cover'); c.hidden = false;
+  c.innerHTML = `<h1>TEKTON</h1><img src="back.jpg"><h2>${title}</h2><button>${label}</button>`;
+  c.querySelector('button').onclick = () => { c.hidden = true; fn(); };
+}
+// cate o inregistrare pentru fiecare tura a unui om, de la tragerea cartii pana la final
+let rec = [], turnRec = null;
+function openRecord() {
+  const before = T.save(); before.history = before.history.slice();
+  turnRec = { turn: before.turnNo, pi: before.cur, name: before.players[before.cur].name, before, logLen: before.log.length };
+}
+function closeRecord() {
+  if (!turnRec) return;
+  const G = T.G, r = turnRec, p = G.players[r.pi];
+  turnRec = null;
+  r.did = G.log.slice(0, Math.max(0, G.log.length - r.logLen)).reverse().map(T.plain);
+  r.score = TektonAI.score(r.pi);
+  r.won = G.winner === r.pi;
+  r.idle = G.cur === r.pi ? [0,1,2,3].filter(li => T.canAttack(li)).map(li => C[p.field[li].c.id].name) : [];
+  r.unplayed = p.hand.filter(id => C[id].type === 'creature' && C[id].cost <= p.coins && p.field.some(s => !s.c)).map(id => C[id].name);
+  rec.push(r);
+}
+// joaca tura din nou cum ar fi jucat-o calculatorul si compara rezultatul
+function analyze() {
+  const live = T.G;
+  const out = rec.map(r => {
+    T.restore(T.save(r.before));
+    let move = true;
+    for (let n = 0; n < 30 && move && T.G.winner === null; n++) T.simulate(() => { move = TektonAI.step(); });
+    const best = T.G.log.slice(0, Math.max(0, T.G.log.length - r.logLen)).reverse().map(T.plain);
+    const diff = TektonAI.score(r.pi) - r.score, lethal = !r.won && T.G.winner === r.pi;
+    const grade = r.won ? 'good' : lethal || diff > 6 ? 'bad' : diff > 2 ? 'mid2' : 'good';
+    return Object.assign({}, r, { best, lethal, grade });
+  });
+  T.restore(live);
+  return out;
+}
+const TITLE = { good: 'Good turn', mid2: 'Could be better', bad: 'Big mistake' };
+function reportHtml() {
+  const list = analyze(), count = g => list.filter(r => r.grade === g).length;
+  const lines = a => a.length ? a.join('<br>') : 'nothing';
+  return `<section><h3>Game analysis</h3>Good turns: ${count('good')} · could be better: ${count('mid2')} · big mistakes: ${count('bad')}<br>
+    <small>This compares you with what the computer would have done in the same position, with normal luck on Slip and Erratic. It doesn't look several turns ahead, so treat it as a suggestion.</small></section>` +
+    list.map(r => `<section class="${r.grade}"><h3>Turn ${r.turn} · ${r.name} · ${r.lethal ? 'You could have won here!' : TITLE[r.grade]}</h3>
+      <b>What you did:</b><br>${lines(r.did)}
+      ${r.grade !== 'good' ? `<br><b>Better was:</b><br>${lines(r.best)}` : ''}
+      ${r.idle.length ? `<br>Could have attacked but didn't: ${r.idle.join(', ')}.` : ''}
+      ${r.unplayed.length ? `<br>Left in hand although you could play them: ${r.unplayed.join(', ')}.` : ''}</section>`).join('');
+}
+function gamePage() {
+  const css = 'body{background:#14121a;color:#e8e4ee;font:14px sans-serif;max-width:760px;margin:24px auto}section{background:#1f1c28;border-radius:8px;padding:12px 16px;margin:12px 0;line-height:1.5}h3{color:#d9b36c}.bad{border-left:4px solid #ff6b6b}.mid2{border-left:4px solid #e8c87f}.good{border-left:4px solid #6fd08c}';
+  const page = `<!DOCTYPE html><meta charset="utf-8"><title>Tekton game</title><style>${css}</style>${reportHtml()}<section><h3>All moves</h3>${T.G.log.slice().reverse().map(T.plain).join('<br>')}</section>`;
+  return page;
+}
+function download(page) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
+  a.download = 'tekton-game.html'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+/* ---------- reluarea partidei ---------- */
+function showReplay(game) {
+  if (!game.frames.length) return;
+  clearTimeout(timer); clearTimeout(autoTimer);
+  leave(); dropFlights();
+  frames = game.frames; colors = colorsFor(game.me);
+  replay = { me: game.me, last: T.G, i: 0, playing: true, timer: null };
+  $('cover').hidden = true; $('replay').hidden = false;
+  goFrame(0); playOn();
+}
+// inainte cu un pas se animeaza; la salt sau inapoi se arata direct
+function goFrame(i) {
+  i = Math.max(0, Math.min(frames.length - 1, i));
+  if (i !== replay.i + 1) dropFlights();
+  replay.i = i; T.restore(JSON.parse(frames[i])); reset(); say(''); render();
+}
+function playOn() {
+  clearTimeout(replay.timer);
+  if (!replay.playing) return replayBar();
+  replay.timer = setTimeout(() => {
+    if (replay.i >= frames.length - 1) replay.playing = false; else goFrame(replay.i + 1);
+    playOn();
+  }, stepDelay());
+  replayBar();
+}
+function replayBar() {
+  $('rp-play').textContent = replay.playing ? '❚❚' : '▶';
+  $('rp-pos').max = frames.length - 1; $('rp-pos').value = replay.i;
+  $('rp-text').textContent = `Turn ${T.G.turnNo} · step ${replay.i + 1} / ${frames.length}`;
+}
+function stepTo(i) { replay.playing = false; goFrame(i); playOn(); }
+$('rp-first').onclick = () => stepTo(0);
+$('rp-prev').onclick = () => stepTo(replay.i - 1);
+$('rp-next').onclick = () => stepTo(replay.i + 1);
+$('rp-last').onclick = () => stepTo(frames.length - 1);
+$('rp-pos').oninput = e => stepTo(+e.target.value);
+$('rp-play').onclick = () => {
+  if (!replay.playing && replay.i >= frames.length - 1) goFrame(0);
+  replay.playing = !replay.playing; playOn();
+};
+$('rp-exit').onclick = exitReplay;
+function exitReplay() {
+  clearTimeout(replay.timer); dropFlights();
+  T.restore(replay.last); replay = null; busy = false; $('replay').hidden = true;
+  $('cover').hidden = false;   // inapoi la ecranul de final, neschimbat
+}
+// reluarile meciurilor stau in IndexedDB (ultimele 30), ca sa le poti deschide din History
+const KEEP = 30;
+function store(mode, fn) {
+  return new Promise(done => {
+    try {
+      const open = indexedDB.open('tekton', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('games');
+      open.onerror = () => done(null);
+      open.onsuccess = () => {
+        const db = open.result, tx = db.transaction('games', mode), req = fn(tx.objectStore('games'));
+        tx.oncomplete = () => { db.close(); done(req.result); };
+        tx.onerror = tx.onabort = () => { db.close(); done(null); };
+      };
+    } catch (e) { done(null); }
+  });
+}
+const gameKey = date => A.current()?.name.toLowerCase() + '|' + date;
+function keepGame(date, game) {
+  store('readwrite', s => s.put(game, gameKey(date))).then(() => store('readonly', s => s.getAllKeys())).then(keys => {
+    const mine = (keys || []).filter(k => k.startsWith(gameKey(''))).sort();
+    if (mine.length > KEEP) store('readwrite', s => { mine.slice(0, -KEEP).forEach(k => s.delete(k)); return s.count(); });
+  });
+}
+let lastGame = null;   // partida abia terminata
+function resultScreen(score, game, back, note = '') {
+  const c = $('cover'); c.hidden = false;
+  c.innerHTML = `<h1 class="result ${score === 1 ? 'won' : score === 0 ? 'lost' : ''}">${score === 1 ? 'YOU WIN' : score === 0 ? 'YOU LOSE' : 'DRAW'}</h1>
+    <div class="menu"><button id="anz" ${game ? '' : 'disabled'}>Replay</button><button id="dl" ${game ? '' : 'disabled'}>Download</button><button id="again">Back</button></div><div class="row">${note}</div>`;
+  $('anz').onclick = () => showReplay(game);
+  $('dl').onclick = () => download(game.page);
+  $('again').onclick = back;
+}
+async function openGame(h) {
+  const game = await store('readonly', s => s.get(gameKey(h.date)));
+  resultScreen(h.score, game, () => page('history'), `${h.mode} vs ${esc(h.opponent)} · ${h.turns} turns${game ? '' : ' · the replay of this game was not kept'}`);
+}
+function endScreen() {
+  const score = T.G.winner === (online ? online.me : HUMAN) ? 1 : 0;
+  finishMatch(score);
+  resultScreen(score, lastGame, menu);
+}
+function pass() {
+  clearTimeout(autoTimer);
+  $('board').textContent = ''; hide();
+  cover(T.G.players[T.G.cur].name + "'s turn", "I'm ready", render);
+}
+function start(ai) {
+  clearTimeout(timer); clearTimeout(autoTimer); leave(); vsAI = ai; dropFlights(); colors = colorsFor(0); busy = false;
+  T.newGame(null, ai ? [myName() || 'Player', 'Computer'] : null, [true, !ai], ai ? [myDeck_(), null] : null); match = ai ? { mode: 'Computer', opponent: 'Computer' } : null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); nextTurn();
+}
+function nextTurn() {
+  if (online) { busy = T.G.cur !== online.me; say(''); return render(); }
+  if (!vsAI) return pass();
+  busy = T.G.cur === BOT;
+  say('');
+  render();
+  if (busy) timer = setTimeout(botStep, stepDelay());
+}
+function botStep() {
+  const move = TektonAI.step();
+  if (move && move.type === 'play') info(move.id);
+  if (T.G.winner !== null) { busy = false; return render(); }
+  if (move) { render(); timer = setTimeout(botStep, stepDelay()); }
+  else { T.endTurn(); nextTurn(); }
+}
+const screen = html => { const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
+const on = (id, fn) => { $(id).onclick = fn; };
+function leave() { TektonNet.close(); online = null; }
+function menu() {
+  clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
+  screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
+  on('play', playMenu);
+  on('arch', editions);
+  on('set', () => settings());
+  on('acc', account);
+}
+const setLift = () => document.documentElement.style.setProperty('--lift', animSec ? '.3s' : '0s');
+setLift();
+// din meniul principal sau din pauza (atunci Back intoarce in pauza)
+function settings(back = menu) {
+  screen(`<div class="menu" ${back === pauseMenu ? 'data-pause' : ''}>` + AUTO.map(([k, label]) => `<button id="auto-${k}">${label}: ${auto[k] ? 'On' : 'Off'}</button>`).join('') + `<label class="field">Animations: <input id="anim" type="number" min="0" max="10" step="any" value="${animSec}"> s</label><label class="field">Sound: <input id="snd" type="number" min="0" max="100" value="${volume}"> %</label>` + '<button id="bk">Back</button></div>');
+  // scrii numarul; ce iese din limite e adus inapoi la iesirea din camp
+  const typed = (id, max, now, set) => {
+    const box = $(id), read = () => Math.min(max, Math.max(0, parseFloat(box.value.replace(',', '.')) || 0));
+    box.oninput = () => { if (box.value !== '') set(read()); };
+    box.onchange = () => { set(read()); box.value = now(); };
+    box.onfocus = () => box.select();
+    box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+  };
+  typed('anim', 10, () => animSec, v => {
+    animSec = v; setLift();
+    try { localStorage.setItem('tektonAnim2', v); } catch (e) {}
+  });
+  typed('snd', 100, () => volume, v => {
+    volume = Math.round(v);
+    try { localStorage.setItem('tektonSound', volume); } catch (e) {}
+  });
+  $('snd').addEventListener('change', () => { wake(); snd('place'); });
+  AUTO.forEach(([k]) => on('auto-' + k, () => {
+    auto[k] = !auto[k];
+    try { localStorage.setItem('tektonAuto3', JSON.stringify(auto)); } catch (e) {}
+    settings(back);
+  }));
+  on('bk', back);
+}
+// Escape in timpul jocului
+const paused = () => !!document.querySelector('#cover:not([hidden]) [data-pause]');
+function pauseMenu() {
+  clearTimeout(timer); clearTimeout(autoTimer); hide();
+  screen('<div class="menu" data-pause><button id="resume">Resume</button><button id="set">Settings</button><button id="quit">Leave</button></div>');
+  on('resume', resume);
+  on('set', () => settings(pauseMenu));
+  on('quit', () => { finishMatch(0); menu(); });
+}
+function resume() {
+  $('cover').hidden = true;
+  render();
+  if (busy && !online) timer = setTimeout(botStep, stepDelay());
+}
+/* ---------- cont ---------- */
+let inviting = null;   // prietenul pe care il astepti
+function online_() { TektonNet.presence(TektonAccount.current()?.name || null, friendMessage); }
+function inviteFriend(name) {
+  leave(); backTo = () => page('friends');
+  if (!window.Peer) return waiting(NO_PEER);
+  const code = TektonNet.code(), h = peerHandlers(true, code);
+  inviting = name;
+  h.waiting = () => {
+    waiting(`Waiting for ${esc(name)}…`);
+    TektonNet.tell(name, { t: 'invite', name: myName(), code }, ok => {
+      if (!ok && inviting === name && !online) { leave(); waiting(`${esc(name)} isn't online.`); }
+    });
+  };
+  waiting('Connecting…');
+  TektonNet.host(code, h);
+}
+// intrebare in capul ecranului, cu Accept / Decline
+function ask(html, yes, no) {
+  const box = $('invite');
+  box.innerHTML = `<span>${html}</span><button id="yes">Accept</button><button id="no">Decline</button>`;
+  box.hidden = false; snd('tap');
+  const close = () => { box.hidden = true; clearTimeout(box.timer); };
+  clearTimeout(box.timer); box.timer = setTimeout(close, 60000);
+  on('yes', () => { close(); yes(); });
+  on('no', () => { close(); no(); });
+}
+const tellFriend = (name, t) => TektonNet.tell(name, { t, name: myName() });
+const refreshFriends = msg => { if (!$('cover').hidden && $('friend')) friendsPage(msg); };
+function acceptRequest(name) { A.acceptFriend(name); tellFriend(name, 'friend-ok'); refreshFriends(); }
+function declineRequest(name) { A.declineFriend(name); tellFriend(name, 'friend-no'); refreshFriends(); }
+// cererile la care inca nu s-a raspuns se retrimit cat esti logat
+const resend = () => A.current()?.sent.forEach(n => tellFriend(n, 'friend'));
+setInterval(resend, 20000);
+function friendMessage(m) {
+  const me = A.current();
+  if (!me || !A.okName(m.name)) return;
+  const is = list => list.some(n => n.toLowerCase() === m.name.toLowerCase());
+  if (m.t === 'friend') {
+    const answer = A.friendRequest(m.name);
+    if (answer === 'ok') tellFriend(m.name, 'friend-ok');
+    else if (answer === 'no') tellFriend(m.name, 'friend-no');
+    else if (answer === 'new' && !(online && T.G.winner === null)) ask(`<b>${esc(m.name)}</b> wants to be your friend.`, () => acceptRequest(m.name), () => declineRequest(m.name));
+    return refreshFriends();
+  }
+  if (m.t === 'friend-ok') { if (is(me.sent)) { A.acceptFriend(m.name); refreshFriends(); } return; }
+  if (m.t === 'friend-no') { if (is(me.sent)) { A.removeFriend(m.name); refreshFriends(`${esc(m.name)} declined your request.`); } return; }
+  if (m.t === 'friend-remove') { A.removeFriend(m.name); return refreshFriends(); }
+  if (m.t === 'decline') {
+    if (inviting === m.name && !online) { inviting = null; leave(); waiting(`${esc(m.name)} declined.`); }
+    return;
+  }
+  if (m.t !== 'invite' || !/^[A-Z0-9]{5}$/.test(m.code) || !is(me.friends)) return;
+  // in mijlocul unui joc online nu te deranjeaza
+  if (online && T.G.winner === null) return tellFriend(m.name, 'decline');
+  ask(`<b>${esc(m.name)}</b> invites you to play.`, () => {
+    closeZoom(); if (replay) exitReplay();
+    if (match && T.G.winner === null) finishMatch(0);
+    menu(); backTo = () => page('friends');
+    waiting('Connecting…');
+    TektonNet.join(m.code, peerHandlers(false, null, true));
+  }, () => tellFriend(m.name, 'decline'));
+}
+const A = TektonAccount;
+let match = null;   // partida care se joaca acum, pentru istoric
+const myName = () => A.current()?.name;
+const myDeck_ = () => { const a = A.current(); return a && a.deck && !A.deckError(a.deck, C) ? a.deck.slice() : null; };
+const profile = () => { const a = A.current(); return a ? { name: a.name, r: a.elo, deck: myDeck_() } : { deck: null }; };
+// ce trimite adversarul se verifica inainte de a fi folosit
+function foeOf(m, fallback) {
+  const p = m.profile || {}, num = (v, d, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi ? v : d;
+  return { name: A.okName(p.name) ? p.name : fallback, r: num(p.r, 1000, 0, 3000),
+    deck: p.deck && !A.deckError(p.deck, C) ? p.deck : null };
+}
+function finishMatch(score) {
+  if (!match || !T.G) return;
+  const me = online ? online.me : HUMAN, mine = '⟪' + me + '⟫ plays ⟦';
+  const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
+  const account = A.record({ mode: match.mode, opponent: match.opponent, foe: match.foe, score, turns: T.G.turnNo, cards });
+  match = null;
+  lastGame = { frames: frames.slice(), page: gamePage(), me };
+  if (account) keepGame(account.history[0].date, lastGame);
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const RESULT = s => s === 1 ? '<span style="color:#6fd08c">Win</span>' : s === 0 ? '<span style="color:#ff6b6b">Loss</span>' : 'Draw';
+function account() { A.current() ? page('profile') : loginForm(); }
+function loginForm() {
+  screen(`<form class="form"><input id="user" placeholder="Username" maxlength="16" autocomplete="username"><input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="in">Log in</button><button type="button" id="new">Create account</button><button type="button" id="bk">Back</button><div class="err" id="err"></div></form>
+    <div class="row">${window.TEKTON_SUPABASE ? 'Your account is saved online.' : 'The account is saved only in this browser.'}</div>`);
+  const go = async fn => {
+    if ($('in').disabled) return;
+    $('in').disabled = $('new').disabled = true; $('err').textContent = '';
+    const err = await fn($('user').value, $('pass').value);
+    if ($('in')) $('in').disabled = $('new').disabled = false;
+    if (!$('err')) return;
+    if (err) $('err').textContent = err; else { online_(); resend(); page('profile'); }
+  };
+  document.querySelector('#cover form').onsubmit = e => { e.preventDefault(); go(A.login); };
+  on('new', () => go(A.register));
+  on('bk', menu);
+}
+const TABS = [['profile', 'Profile'], ['history', 'History'], ['friends', 'Friends'], ['deck', 'Deck']];
+function frame(tab, body) {
+  screen(`<div class="tabs">${TABS.map(([k, l]) => `<button id="tab-${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}<button id="out">Log out</button><button id="bk">Back</button></div>${body}`);
+  TABS.forEach(([k]) => on('tab-' + k, () => page(k)));
+  on('out', () => { A.logout(); online_(); loginForm(); });
+  on('bk', menu);
+}
+function page(tab) {
+  const a = A.current();
+  if (!a) return loginForm();
+  if (tab === 'profile') {
+    const s = A.stats(a);
+    const cell = (v, l) => `<div class="box"><b>${v}</b>${l}</div>`;
+    frame(tab, `<div class="page"><div class="box"><h2>${esc(a.name)}</h2><div class="big">${a.elo}</div></div>
+      <div class="grid">${cell(s.games, 'Games')}${cell(s.wins, 'Wins')}${cell(s.losses, 'Losses')}${cell(s.winrate + '%', 'Win rate')}${cell(s.streak, 'Win streak')}${cell(s.best, 'Best streak')}${cell(s.turns, 'Turns per game')}${cell(a.friends.length, 'Friends')}</div>
+      <div class="box">Most played: ${s.top.length ? s.top.map(([id, n]) => `${C[id].name} (${n})`).join(', ') : 'no games yet'}</div></div>`);
+  } else if (tab === 'history') {
+    frame(tab, `<div class="page"><div class="box">${a.history.length ? `<table><tr><th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Score</th></tr>${a.history.map((h, i) =>
+      `<tr data-game="${i}"><td>${new Date(h.date).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td>${h.mode}</td><td>${esc(h.opponent)}</td><td>${RESULT(h.score)}</td><td>${h.turns}</td><td>${h.delta === undefined ? '–' : (h.delta > 0 ? '+' : '') + h.delta}</td></tr>`).join('')}</table>` : 'No games yet.'}</div></div>`);
+    document.querySelectorAll('#cover [data-game]').forEach(tr => tr.onclick = () => openGame(a.history[tr.dataset.game]));
+  } else if (tab === 'friends') friendsPage();
+  else deckPage();
+}
+function friendsPage(msg = '') {
+  const a = A.current();
+  const vs = n => { const h = a.history.filter(x => x.opponent.toLowerCase() === n.toLowerCase()); return `${h.filter(x => x.score === 1).length} - ${h.filter(x => x.score === 0).length}`; };
+  const known = [...a.friends, ...a.sent, ...a.requests];
+  const recent = [...new Set(a.history.filter(h => h.mode !== 'Computer').map(h => h.opponent))].filter(n => A.okName(n) && !/^Player [12]$/.test(n) && !known.includes(n)).slice(0, 5);
+  const rows = (names, cells) => names.map((n, i) => `<tr><td>${esc(n)}</td>${cells(n, i)}</tr>`).join('');
+  frame('friends', `<div class="page"><div class="box"><div class="row"><input id="friend" maxlength="16" placeholder="Username" style="text-transform:none;letter-spacing:0"><button id="add">Send friend request</button></div><div class="err">${msg}</div>
+    ${a.friends.length ? `<table><tr><th>Friend</th><th>Your wins - losses</th><th></th></tr>${rows(a.friends, (n, i) => `<td>${vs(n)}</td><td><button data-play="${i}">Play</button> <button data-rm="${i}">Remove</button></td>`)}</table>` : 'No friends yet.'}</div>
+    ${a.requests.length ? `<div class="box"><table><tr><th>Friend requests</th><th></th></tr>${rows(a.requests, (n, i) => `<td><button data-ok="${i}">Accept</button> <button data-no="${i}">Decline</button></td>`)}</table></div>` : ''}
+    ${a.sent.length ? `<div class="box"><table><tr><th>Waiting for an answer</th><th></th></tr>${rows(a.sent, (n, i) => `<td><button data-cancel="${i}">Cancel</button></td>`)}</table></div>` : ''}
+    ${recent.length ? `<div class="box">Recent opponents: ${recent.map((n, i) => `<button data-add="${i}">+ ${esc(n)}</button>`).join(' ')}</div>` : ''}</div>`);
+  const each = (attr, fn) => document.querySelectorAll(`#cover [data-${attr}]`).forEach(b => b.onclick = () => fn(+b.dataset[attr]));
+  const add = n => {
+    const err = A.addFriend(n), now = A.current();
+    if (!err) tellFriend(n.trim(), now.friends.some(f => f.toLowerCase() === n.trim().toLowerCase()) ? 'friend-ok' : 'friend');
+    friendsPage(err || '');
+  };
+  on('add', () => add($('friend').value));
+  $('friend').onkeydown = e => { if (e.key === 'Enter') add($('friend').value); };
+  each('play', i => inviteFriend(a.friends[i]));
+  each('rm', i => { A.removeFriend(a.friends[i]); tellFriend(a.friends[i], 'friend-remove'); friendsPage(); });
+  each('ok', i => acceptRequest(a.requests[i]));
+  each('no', i => declineRequest(a.requests[i]));
+  each('cancel', i => { A.removeFriend(a.sent[i]); friendsPage(); });
+  each('add', i => add(recent[i]));
+}
+// textul fiecarei carti, pentru cautare
+const TYPES = [['creature', 'Creature'], ['legendary', 'Legendary Creature'], ['artifact', 'Artifact'], ['spell', 'Spell'], ['curse', 'Curse'], ['enchantment', 'Enchantment'], ['structure', 'Structure']];
+const typeOf = c => c.legendary ? 'legendary' : c.type;
+const RULES = { loan: 'Borrow 3 Mana from next 3 Rounds.', draw: 'Draw 2 Cards.', heal: 'Recover full Health for a Creature.', coins: 'Get 2 Soul Coins.', life: 'Recover 2 Life.',
+  freeze: "Creatures can't attack this Round.", strike: 'Deal 1 Damage to each Creature in a Line.', discard: 'Discharge 1 Card from Hand.', burrow: 'Discharge 1 Card from a Line.',
+  stagger: 'Switch 2 Creatures from your Field.', trade: 'Switch a Creature with your opponent from a Line.', rewind: 'Reverse last Round.' };
+const abilities = c => [c.s, c.w, c.fx && c.fx.s, c.fx && c.fx.w].filter(Boolean);
+function cardText(c) {
+  const fx = c.fx || {};
+  const does = [c.op && RULES[c.op], fx.atk && `Gain +${fx.atk} Damage.`, fx.hp && `Gain +${fx.hp} Health.`, fx.regen && 'Recover 1 Health every Round.',
+    fx.grow && 'Gain +1 Damage every Round.', fx.revoke && 'Removes weaknesses.'].filter(Boolean);
+  return [c.el, c.legendary && 'legendary', c.type, ...does, ...abilities(c).map(a => a + ': ' + HELP[a])].filter(Boolean).join(' ');
+}
+const code3 = id => String(id).padStart(3, '0') + '/001';
+const allCards = () => Object.keys(C).map(Number).sort((x, y) => x - y);
+const option = (v, l) => `<option value="${v}">${l}</option>`;
+const unique = list => [...new Set(list)].sort((x, y) => x > y ? 1 : -1);
+// abilitatile cartilor magice (artifact, spell, curse, enchantment), dupa ce fac
+const MAGIC = [['Gain Damage', c => c.fx && c.fx.atk], ['Gain Health', c => c.fx && c.fx.hp], ['Gives an ability', c => c.fx && (c.fx.s || c.fx.w)],
+  ['Removes weaknesses', c => c.fx && c.fx.revoke], ['Recover Health', c => (c.fx && c.fx.regen) || c.op === 'heal'], ['Grows Damage', c => c.fx && c.fx.grow],
+  ['Borrow Mana', c => c.op === 'loan'], ['Draw Cards', c => c.op === 'draw'], ['Get Soul Coins', c => c.op === 'coins'], ['Recover Life', c => c.op === 'life'],
+  ['Stop attacks', c => c.op === 'freeze'], ['Damage a Line', c => c.op === 'strike'], ['Discharge from Hand', c => c.op === 'discard'], ['Discharge from a Line', c => c.op === 'burrow'],
+  ['Switch Creatures', c => c.op === 'stagger'], ['Trade Creatures', c => c.op === 'trade'], ['Reverse a Round', c => c.op === 'rewind']];
+// panoul de cautare; la fiecare schimbare cheama done(cartile gasite). Intoarce functia care il porneste
+const FIELDS = ['qset', 'qc', 'q', 'qel', 'qt', 'qsub', 'qsoul', 'qmana', 'qa', 'qd', 'qstr', 'qweak', 'qatk', 'qhp', 'qr', 'qart'];
+const RARITIES = [['C', 'Common'], ['U', 'Uncommon'], ['R', 'Rare'], ['L', 'Legendary']];
+const strengths = c => [c.s, c.fx && c.fx.s].filter(Boolean), weaknesses = c => [c.w, c.fx && c.fx.w].filter(Boolean);
+function searchPanel() {
+  const cards = allCards(), creatures = cards.filter(id => C[id].type === 'creature');
+  const values = (ids, f) => unique(ids.flatMap(id => f(C[id])).filter(x => x !== undefined));
+  const soul = values(creatures, c => c.cost), mana = values(cards.filter(id => !['creature', 'structure'].includes(C[id].type)), c => c.cost);
+  const select = (id, first, list) => `<select id="${id}">${option('', first)}${list.map(([v, l]) => option(v, l)).join('')}</select>`;
+  const same = list => list.map(x => [x, x]);
+  const labelled = (list, f) => list.map(n => [n, f(n)]);
+  const pair = (a, b) => `<div class="pair">${a}${b}</div>`;
+  const html = `<aside class="search">
+    <select id="qset">${option('', 'All editions')}${option('Alpha', 'Alpha (2024)')}<option disabled>Beta</option></select>
+    <input id="qc" placeholder="Code">
+    <input id="q" placeholder="Name">
+    ${select('qel', 'Element', [...same(['Fire', 'Water', 'Wind', 'Earth']), ['none', 'Neutral']])}
+    ${pair(select('qt', 'Type', TYPES), select('qsub', 'Sub Type', same(values(creatures, c => c.sub))))}
+    ${pair(select('qsoul', 'Soul Coin', labelled(soul, n => n + (n === 1 ? ' Soul Coin' : ' Soul Coins'))), select('qmana', 'Mana', labelled(mana, n => n + ' Mana')))}
+    ${select('qa', 'Ability', MAGIC.map(([n]) => [n, n]))}
+    <input id="qd" placeholder="Description">
+    ${pair(select('qstr', 'Strength', same(values(cards, strengths))), select('qweak', 'Weakness', same(values(cards, weaknesses))))}
+    ${pair(select('qatk', 'Damage', labelled(values(cards, c => c.atk), n => n + ' Damage')), select('qhp', 'Health', labelled(values(cards, c => c.hp), n => n + ' Health')))}
+    ${select('qr', 'Rarity', RARITIES)}
+    ${select('qart', 'Illustrator', same(values(cards, c => c.artist).sort((a, b) => a.localeCompare(b))))}
+    <div class="row"><span id="found"></span><button id="qx">Reset</button></div><div class="cards" id="results"></div></aside>`;
+  const start = done => {
+    const search = () => {
+      const v = {};
+      FIELDS.forEach(k => v[k] = $(k).value.trim());
+      const name = v.q.toLowerCase(), text = v.qd.toLowerCase(), magic = MAGIC.find(x => x[0] === v.qa);
+      done(cards.filter(id => {
+        const c = C[id], creature = c.type === 'creature', spelled = !creature && c.type !== 'structure';
+        return (!v.qset || c.set === v.qset) && (!v.qr || c.rarity === v.qr) && (!name || c.name.toLowerCase().includes(name)) &&
+          (!v.qt || typeOf(c) === v.qt) && (!v.qsub || (c.sub || []).includes(v.qsub)) &&
+          (!v.qsoul || (creature && c.cost === +v.qsoul)) && (!v.qmana || (spelled && c.cost === +v.qmana)) &&
+          (!v.qel || (c.el || 'none') === v.qel) && (!magic || (spelled && !!magic[1](c))) && (!text || cardText(c).toLowerCase().includes(text)) &&
+          (!v.qstr || strengths(c).includes(v.qstr)) && (!v.qweak || weaknesses(c).includes(v.qweak)) &&
+          (!v.qatk || c.atk === +v.qatk) && (!v.qhp || c.hp === +v.qhp) &&
+          (!v.qc || code3(id).startsWith(v.qc) || String(id) === v.qc) && (!v.qart || c.artist === v.qart);
+      }));
+    };
+    FIELDS.forEach(k => $(k)[$(k).tagName === 'INPUT' ? 'oninput' : 'onchange'] = search);
+    on('qx', () => { FIELDS.forEach(k => $(k).value = ''); search(); });
+    search();
+  };
+  return { html, start };
+}
+const counted = n => n + (n === 1 ? ' card' : ' cards');
+function cardThumb(id, click) {
+  const d = el('', `<img src="${src(id)}" alt="${C[id].name}" loading="lazy" draggable="false">`);
+  d.dataset.id = id;
+  d.onmouseenter = () => info(id);
+  d.onclick = () => click(id);
+  return d;
+}
+function deckPage(msg = '') {
+  const a = A.current(), list = A.decks(a), active = A.activeDeck(a);
+  frame('deck', `<div class="page wide"><div class="row"><button id="new">New deck</button></div><div class="err">${msg}</div><div class="shelf"></div>
+    ${list.length ? '' : '<div class="row">No decks yet. Without one you play with a standard deck.</div>'}</div>`);
+  const shelf = document.querySelector('#cover .shelf');
+  list.forEach((d, i) => {
+    const ready = !A.deckError(d.cards, C), fan = d.cards.filter(id => C[id]).slice(0, 5);
+    const tile = el('tile' + (i === active && ready ? ' used' : ''), `<div class="fan">${fan.map(id => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
+      <b>${esc(d.name)}</b><span>${d.cards.length} / ${A.DECK_SIZE}${ready ? '' : ' · not ready'}</span>
+      ${i === active && ready ? '<em>In use</em>' : `<button ${ready ? '' : 'disabled'}>Use this deck</button>`}`);
+    tile.onclick = () => editDeck(i);
+    const use = tile.querySelector('button');
+    if (use) use.onclick = e => { e.stopPropagation(); A.useDeck(i); deckPage(); };
+    shelf.append(tile);
+  });
+  on('new', () => list.length >= A.MAX_DECKS ? deckPage('You can keep at most ' + A.MAX_DECKS + ' decks.') : editDeck(-1));
+}
+// modificarile se aplica doar cu Save; Back le lasa balta
+function editDeck(index, msg) {
+  const list = A.decks(A.current()), saved = list[index] || { name: 'Deck ' + (list.length + 1), cards: [] };
+  let deck = saved.cards.filter(id => C[id]), dirty = false;
+  const panel = searchPanel();
+  screen(`<button id="bk">Back</button><div class="builder editor"><section><div class="row"><input id="dname" maxlength="24" value="${esc(saved.name)}" placeholder="Deck name">
+      <button id="save">Save</button><button id="clear">Clear</button><button id="rand">Random</button><button id="del">Delete</button></div>
+      <div class="row"><b id="count" class="big"></b></div>
+      <div class="err" id="err"></div><div class="cards" id="mine"></div></section>${panel.html}</div>`);
+  const mark = () => [...$('results').children].forEach(d => d.classList.toggle('in', deck.includes(+d.dataset.id)));
+  const show = (text = '') => {
+    $('count').textContent = deck.length + ' / ' + A.DECK_SIZE;
+    $('err').textContent = text;
+    $('mine').replaceChildren(...deck.slice().sort((x, y) => x - y).map(id => cardThumb(id, toggle)));
+    if (!deck.length) $('mine').innerHTML = '<p>This deck is empty. Search on the right and click a card to add it.</p>';
+    mark();
+  };
+  const toggle = id => {
+    if (deck.includes(id)) deck.splice(deck.indexOf(id), 1);
+    else if (deck.length < A.DECK_SIZE) deck.push(id);
+    else return show('The deck is full. Remove a card first.');
+    dirty = true; show();
+  };
+  on('bk', () => { if (!dirty || confirm('Leave without saving your changes?')) deckPage(); });
+  on('del', () => { if (index < 0) return deckPage(); if (confirm(`Delete "${saved.name}"? This can't be undone.`)) { A.deleteDeck(index); deckPage(); } });
+  $('dname').oninput = () => dirty = true;
+  on('save', () => {
+    const at = A.saveDeck(index, $('dname').value, deck), err = A.deckError(deck, C);
+    editDeck(at, err ? "Saved, but it can't be played yet: " + err : 'Deck saved.');
+  });
+  on('rand', () => { const cards = allCards(); do deck = cards.slice().sort(() => Math.random() - .5).slice(0, A.DECK_SIZE); while (A.deckError(deck, C)); dirty = true; show(); });
+  on('clear', () => { deck = []; dirty = true; show(); });
+  panel.start(hits => {
+    $('found').textContent = counted(hits.length);
+    $('results').replaceChildren(...hits.map(id => cardThumb(id, toggle)));
+    mark();
+  });
+  show(msg);
+}
+function editions() {
+  screen('<div class="menu"><button id="all">All</button><button id="alpha">Alpha (2024)</button><button disabled>Beta</button><button id="bk">Back</button></div>');
+  on('all', () => archive('All cards'));
+  on('alpha', () => archive('Alpha (2024)'));
+  on('bk', menu);
+}
+// toate cartile, in ordinea codului din stanga jos (001/001 ... 100/001)
+function archive(title) {
+  const panel = searchPanel();
+  screen(`<div class="archbar"><button id="bk">Back</button><b>${title}</b><span></span></div><div class="builder wide"><div class="arch"></div>${panel.html}</div>`);
+  const grid = document.querySelector('#cover .arch');
+  const view = id => { info(id); openZoom(''); };
+  // in arhiva cardurile gasite apar in grila mare; sub cautare sta mare cartea de sub mouse
+  $('results').outerHTML = '<div class="spot"><img id="spot" alt="" hidden></div>';
+  panel.start(hits => {
+    $('found').textContent = counted(hits.length);
+    grid.replaceChildren(...hits.map(id => {
+      const d = cardThumb(id, view);
+      d.onmouseenter = () => { info(id); $('spot').src = src(id); $('spot').hidden = false; };
+      return d;
+    }));
+  });
+  on('bk', editions);
+}
+function playMenu() {
+  leave();
+  screen('<div class="menu"><button id="net">Online</button><button id="hst">Host</button><button id="bot">Computer</button><button id="bk">Back</button></div>');
+  on('net', searchPlayer);
+  on('hst', hostMenu);
+  on('bot', () => { $('cover').hidden = true; start(true); });
+  on('bk', menu);
+}
+const NO_PEER = 'Online play needs the file peerjs.min.js next to the game.';
+let backTo = playMenu;
+// Online: cauta direct un jucator la intamplare
+function searchPlayer() {
+  leave(); backTo = playMenu;
+  if (!window.Peer) return waiting(NO_PEER);
+  waiting('Looking for a player…');
+  TektonNet.random(A.current()?.elo ?? 1000, peerHandlers(false), peerHandlers(true));
+}
+// Host: creezi un joc cu cod sau intri intr-unul cu codul primit
+function hostMenu() {
+  leave(); backTo = playMenu;
+  if (!window.Peer) return waiting(NO_PEER);
+  screen('<div class="menu"><button id="new">Create game</button><div class="row"><input id="code" maxlength="5" placeholder="CODE"><button id="jn">Join</button></div><button id="bk">Back</button></div>');
+  on('new', () => { backTo = hostMenu; const code = TektonNet.code(); waiting('Connecting…'); TektonNet.host(code, peerHandlers(true, code)); });
+  on('jn', () => { const code = $('code').value; if (code.trim().length !== 5) return $('code').focus(); backTo = hostMenu; waiting('Connecting…'); TektonNet.join(code, peerHandlers(false, null, true)); });
+  on('bk', playMenu);
+}
+function waiting(text, code) {
+  screen(`<h2>${text}</h2>${code ? `<div class="code">${code}</div><div class="row">Send this code to your friend.</div>` : ''}<div class="menu"><button id="bk">${code || text.endsWith('…') ? 'Cancel' : 'Back'}</button></div>`);
+  on('bk', () => backTo());
+}
+// gazda creeaza jocul si il trimite; dupa aceea cine e la rand trimite starea dupa fiecare mutare
+function peerHandlers(isHost, code, joined) {
+  const h = {
+    waiting: () => waiting(code ? 'Waiting for your friend…' : 'Looking for a player…', code),
+    open: () => { if (!isHost) TektonNet.send({ t: 'hello', profile: profile() }); },
+    message: m => {
+      if (m.t === 'hello' && isHost && !online) {
+        const foe = foeOf(m, 'Player 2');
+        beginOnline(0);
+        const names = [myName() || 'Player 1', foe.name];
+        if (names[0] === names[1]) names[1] += ' (2)';
+        T.newGame(null, names, [true, true], [myDeck_(), foe.deck]);
+        match = { mode: code ? 'Host' : 'Online', opponent: foe.name, foe };
+        TektonNet.send({ t: 'start', state: T.save(), profile: profile() });
+        nextTurn();
+      } else if (m.t === 'start' && !isHost && !online) {
+        beginOnline(1);
+        T.restore(m.state); online.sent = JSON.stringify(T.save());
+        const foe = foeOf(m, 'Player 1');
+        match = { mode: joined ? 'Host' : 'Online', opponent: foe.name, foe };
+        nextTurn();
+      } else if (m.t === 'state' && online && T.G.cur !== online.me && T.G.winner === null) {
+        T.restore(m.state); online.sent = JSON.stringify(T.save());
+        busy = T.G.cur !== online.me; reset(); say(''); render();
+      }
+    },
+    closed: () => {
+      if (!online) return waiting("Couldn't connect to the other player.");
+      if (T.G.winner !== null) return;
+      clearTimeout(autoTimer);
+      finishMatch(1);
+      resultScreen(1, lastGame, menu, 'Your opponent disconnected.');
+    },
+    fail: type => { if (!online) waiting(type === 'peer-unavailable' ? 'No game with that code.' : "Can't reach the online service. Check your internet."); }
+  };
+  return h;
+}
+function beginOnline(me) {
+  TektonNet.matched(); dropFlights();
+  clearTimeout(timer); vsAI = false; busy = false; colors = colorsFor(me); online = { me, sent: '' };
+  rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); $('cover').hidden = true;
+}
+function sync() {
+  const state = T.save(), text = JSON.stringify(state);
+  if (text === online.sent) return;
+  online.sent = text;
+  TektonNet.send({ t: 'state', state });
+}
+// cartile fara tinta se pot trage oriunde pe masa
+$('board').ondragover = e => e.preventDefault();
+$('board').ondrop = e => { e.preventDefault(); if (!busy && sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'none') { dropped = true; tryPlay({}); dropped = false; } };
+$('end').onclick = () => {
+  if (busy || T.G.winner !== null) return;
+  reset(); say('');
+  closeRecord(); T.endTurn(); T.G.winner === null ? nextTurn() : render();
+};
+// mana iese cand mouse-ul ajunge jos, oriunde pe latime
+document.addEventListener('mousemove', e => {
+  const hand = document.querySelector('.hand');
+  if (!hand || !hand.firstChild) return;
+  const d = innerHeight - e.clientY, ch = hand.firstChild.firstChild.offsetHeight;
+  handUp = !drawing() && (d <= 45 || (handUp && d <= ch && (sel === null || !!e.target.closest('.hand'))));
+  hand.classList.toggle('up', handUp);
+});
+// click dreapta pe o carte: se deschide mare pe mijloc; in alta parte: anuleaza selectia
+document.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (!$('zoom').hidden) return closeZoom();
+  for (let n = e.target; n && n !== document.body; n = n.parentElement) {
+    if (n.dataset.ref) { infoRef(n.dataset.ref); return openZoom(''); }
+    if (n.onmouseenter) { n.onmouseenter(); return openZoom(''); }
+  }
+  reset(); say(''); if (T.G) render();
+});
+$('zoom').addEventListener('click', closeZoom);
+// butonul Back din timpul meciului face ce face Escape
+$('esc').onclick = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.repeat) return;
+  if (!$('zoom').hidden) return closeZoom();
+  if (replay) return exitReplay();
+  if (paused()) return resume();
+  if (T.G && $('cover').hidden && $('report').hidden && T.G.winner === null) pauseMenu();
+});
+window.addEventListener('pagehide', () => { if (match && T.G && T.G.winner === null) finishMatch(0); });
+online_();
+resend();
+menu();
+// contul de pe server: se ia dupa ce apare meniul
+A.sync().then(changed => {
+  if (!changed) return;
+  online_(); resend();
+  const tab = document.querySelector('#cover .tabs .on');
+  if (tab && !$('cover').hidden) page(tab.id.slice(4));
+});
+</script></body></html>
