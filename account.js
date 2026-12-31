@@ -166,8 +166,10 @@ function record(m) {
     a.history.unshift(h); a.history.length = Math.min(a.history.length, 200);
   });
 }
+const played = a => a.history.filter(x => x.mode !== 'Computer');
 function stats(a) {
-  const h = a.history, n = s => h.filter(x => x.score === s).length, used = {};
+  // meciurile cu calculatorul nu intra in statistici
+  const h = played(a), n = s => h.filter(x => x.score === s).length, used = {};
   let streak = 0, best = 0, run = 0;
   for (const x of h) { if (x.score !== 1) break; streak++; }
   for (const x of h) { run = x.score === 1 ? run + 1 : 0; best = Math.max(best, run); }
@@ -233,21 +235,31 @@ function saveDeck(i, name, cards) {
   return at;
 }
 const deleteDeck = i => changeDecks((list, active) => { list.splice(i, 1); return active > i ? active - 1 : active; });
-const DECK_SIZE = 50;
-// 50 de carti diferite, cu creaturi sau structuri din toate cele 4 elemente
+const DECK_SIZE = 50, MIN_DECK = 20;
+// intre 20 si 50 de carti diferite, cu creaturi sau structuri din toate cele 4 elemente
 function deckError(ids, cards) {
   if (!Array.isArray(ids) || ids.some(id => !cards[id]) || new Set(ids).size !== ids.length) return 'Invalid deck.';
-  if (ids.length !== DECK_SIZE) return 'A deck needs exactly ' + DECK_SIZE + ' cards (' + ids.length + ' now).';
+  if (ids.length < MIN_DECK || ids.length > DECK_SIZE) return 'A deck needs ' + MIN_DECK + ' to ' + DECK_SIZE + ' cards (' + ids.length + ' now).';
   const missing = ['Earth', 'Water', 'Wind', 'Fire'].filter(el => !ids.some(id => cards[id].el === el));
   return missing.length ? 'Missing element: ' + missing.join(', ') + '.' : null;
 }
 // toti jucatorii, de la cel mai mare scor; null daca serverul nu raspunde
 async function top() {
-  if (!server()) return Object.values(all()).map(a => ({ name: a.name, elo: a.elo ?? START })).sort((x, y) => y.elo - x.elo || x.name.localeCompare(y.name));
+  if (!server()) {
+    const list = Object.values(all()).map(a => ({ name: a.name, elo: a.elo ?? START })).sort((x, y) => y.elo - x.elo || x.name.localeCompare(y.name));
+    return list.map(p => ({ ...p, rank: 1 + list.filter(q => q.elo > p.elo).length }));
+  }
   await queue;
   const r = await rpc('tk_top', {});
   return Array.isArray(r) ? r : null;
 }
-const api = { top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
+// "sunt online" + mesajele primite cat ai lipsit
+const token = () => server() ? current()?.token : null;
+async function ping() {
+  const t = token(), r = t && await rpc('tk_ping', { p_token: t });
+  return r && Array.isArray(r.mail) && token() === t ? r.mail : [];
+}
+const mail = (to, kind) => token() ? rpc('tk_send', { p_token: token(), p_to: to, p_kind: kind }) : Promise.resolve(null);
+const api = { played, ping, mail, MIN_DECK, top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
 if (typeof module !== 'undefined') module.exports = api; else root.TektonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

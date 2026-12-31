@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Tekton</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Tekton</title>
 <style>
 :root{--rw:min(clamp(190px,17vw,340px),32vh);--prev:calc(var(--rw) / .7166);--peek:24px;--ch:min(calc((100vh - 2 * var(--peek) - 26px)/4),calc((100vw - 2 * var(--rw) - 4vw - 24px)/4.75));--cw:calc(var(--ch)*.7166);--hh:var(--ch);--hw:calc(var(--hh)*.7166);--bg:#14121a;--panel:#1f1c28;--line:#3a3547;--gold:#d9b36c;--txt:#e8e4ee}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -206,6 +206,67 @@ button:disabled{opacity:.4;cursor:default}
 #cover input{background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:9px;font:inherit;font-size:18px;letter-spacing:4px;text-align:center;text-transform:uppercase;width:150px;min-width:0}
 #cover .code{font-size:34px;letter-spacing:8px;color:var(--gold);user-select:text}
 .cref{border-bottom:2px dotted;cursor:help;font-weight:600}
+#rotate{display:none}
+@supports (height:100dvh){
+  :root{--ch:min(calc((100dvh - 2 * var(--peek) - 26px)/4),calc((100vw - 2 * var(--rw) - 4vw - 24px)/4.75))}
+  body{height:100dvh;grid-template-rows:100dvh}
+}
+/* ---------- telefon ---------- */
+@media (pointer:coarse){
+  body{-webkit-touch-callout:none;-webkit-user-select:none}
+  img{-webkit-user-drag:none}
+  button{touch-action:manipulation}
+}
+@media (pointer:coarse) and (orientation:portrait){
+  body:has(#cover[hidden]) #rotate{display:flex;position:fixed;inset:0;z-index:80;background:#0d0b12;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:22px;color:var(--gold)}
+}
+@media (max-height:520px){
+  :root{--peek:18px;--rw:min(clamp(120px,19vw,200px),36vh)}
+  .guide{top:calc(var(--prev) + 8px);height:74px;padding:3px 4px;gap:1px;font-size:10px;line-height:1.2}
+  #side{top:4px}
+  #log{top:calc(var(--prev) + 86px);bottom:4px;font-size:10px;padding:0 5px 4px}
+  .players{gap:3px}
+  .half{gap:3px}
+  .pl{padding:3px}
+  #ctrl{gap:3px}
+  #esc{top:4px;left:4px;padding:4px 10px;font-size:11px}
+  #end{padding:5px;font-size:13px}
+  #cover{gap:8px}
+  #cover #bk{top:6px;left:6px;padding:5px 12px;font-size:12px}
+  #cover #out{top:6px;right:6px;padding:5px 12px;font-size:12px}
+  #cover .logo{padding:6px 16px;border-radius:10px}
+  #cover .logo img{width:min(190px,36vw)}
+  #cover:not(:has(.arch)) > .logo{position:static;transform:none;flex:none}
+  #cover:has(> .logo):not(:has(.arch, .page, .builder)){justify-content:flex-start;padding:10px 0;gap:8px}
+  #cover .menu{display:grid;grid-template-columns:1fr 1fr;width:min(460px,86vw);gap:6px;flex:none}
+  #cover .menu button,#cover .form button{padding:8px;font-size:14px}
+  #cover .menu .field{padding:4px;font-size:13px}
+  #cover .form{gap:6px;flex:none}
+  #cover .result{position:static;transform:none;font-size:40px}
+  #cover:has(> .result){padding-top:20px}
+  #cover .tabs{padding:0 70px}
+  #cover .tabs button{padding:4px 8px;font-size:12px}
+  #cover:has(.page),#cover:has(.builder){padding-top:6px;gap:6px}
+  #cover .archbar b{font-size:14px}
+  #cover .builder{grid-template-columns:1fr 250px;gap:6px;padding-bottom:6px}
+  #cover .builder section,#cover .search{overflow:auto}
+  #cover .search>*{flex-shrink:0}
+  #cover .cards{min-height:150px}
+  #cover .builder.wide .arch{grid-template-columns:repeat(6,1fr)}
+  #cover .spot{flex:none;height:200px}
+}
+@media (max-width:700px){
+  #cover:has(.page),#cover:has(.builder){padding-top:54px}
+  #cover:has(.arch){padding-top:10px}
+  #cover .tabs button{padding:6px 9px;font-size:12px}
+  #cover .grid{grid-template-columns:repeat(2,1fr)}
+  #cover td,#cover th{padding:5px 3px;font-size:11px}
+  #cover .builder{display:flex;flex-direction:column;overflow:auto}
+  #cover .builder section,#cover .search{flex:none}
+  #cover #mine,#cover #results{flex:none;max-height:46vh;min-height:120px}
+  #cover .builder.wide .arch{flex:none;max-height:52vh;overflow:auto;grid-template-columns:repeat(4,1fr)}
+  #cover .spot{display:none}
+}
 </style></head><body>
 <main id="board"></main>
 <div id="zoom" hidden><div class="bigcard"><img id="preview" src="back.jpg" alt=""><div id="bigface"></div></div><div id="info"></div></div><div id="side" hidden></div>
@@ -218,6 +279,7 @@ button:disabled{opacity:.4;cursor:default}
 <button id="esc">Back</button>
 <div id="replay" hidden><div><button id="rp-first">«</button><button id="rp-prev">‹</button><button id="rp-play">❚❚</button><button id="rp-next">›</button><button id="rp-last">»</button></div><input id="rp-pos" type="range" min="0" value="0"><span id="rp-text"></span><button id="rp-exit">Exit replay</button></div>
 <div id="invite" hidden></div>
+<div id="rotate">Turn your phone sideways to play</div>
 <script src="game.js"></script>
 <script src="ai.js"></script>
 <script src="peerjs.min.js"></script>
@@ -285,8 +347,10 @@ function mirror() {
   $('side').replaceChildren($('zoom').querySelector('.bigcard').cloneNode(true));
   $('side').hidden = false;
 }
-function openZoom(mode) { $('zoom').className = mode; $('zoom').hidden = false; }
+function openZoom(mode) { $('zsac')?.parentElement.remove(); $('zoom').className = mode; $('zoom').hidden = false; }
 function closeZoom() { $('zoom').hidden = true; }
+// ecran tactil (telefon, tableta)
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 function info(id, st, wounds) {
   $('preview').src = src(id);
   queueMicrotask(mirror);
@@ -417,7 +481,7 @@ function slotEl(side, li, zone) {
       const fights = mine && !busy && sel === null && T.canAttack(li);
       if (fights) d.classList.add('can');
       // o creatura proprie poate fi trasa: spre adversar ca sa atace, peste Dead ca s-o sacrifici
-      if (mine && !busy && sel === null && (fights || G.phase === 'play')) {
+      if (!TOUCH && mine && !busy && sel === null && (fights || G.phase === 'play')) {
         d.draggable = true;
         d.ondragstart = e => {
           reset(); if (fights) atkSel = li; thrown = li; e.dataTransfer.setData('text', 'a'); highlight();
@@ -766,7 +830,7 @@ function render() {
     if (!afford) d.classList.add('no');
     d.onmouseenter = () => info(id);
     d.onmouseleave = hide;
-    d.draggable = true;
+    d.draggable = !TOUCH;
     d.firstChild.draggable = false;
     d.ondragstart = e => {
       if (busy || early()) { if (!busy) say(HINT[T.G.phase]); return e.preventDefault(); }
@@ -787,6 +851,8 @@ function render() {
       if (!afford) { say(c.type === 'creature' ? "You can't play this card: not enough Soul Coins." : "You can't play this card: not enough Mana."); return render(); }
       if (!was) {
         sel = i;
+        // pe telefon mana coboara ca sa vezi masa
+        if (TOUCH && T.need(id) !== 'none') handUp = false;
         const n = T.need(id);
         if (n === 'none') say('Click the card again to play it.');
         else if (c.type === 'creature') say('Choose a slot. Click your creatures to sacrifice them.');
@@ -993,6 +1059,35 @@ function menu() {
   on('acc', account);
   on('score', scoreboard);
 }
+// de cat timp n-a mai fost (serverul trimite secundele)
+const ONLINE = 150;
+function lastSeen(ago) {
+  if (ago === null || ago === undefined) return 'Last online: unknown';
+  if (ago < ONLINE) return '<span style="color:#6fd08c">● Online</span>';
+  const [n, unit] = ago < 3600 ? [Math.floor(ago / 60), 'minute'] : ago < 86400 ? [Math.floor(ago / 3600), 'hour'] : [Math.floor(ago / 86400), 'day'];
+  return `Last online ${n} ${unit}${n === 1 ? '' : 's'} ago`;
+}
+function playerCard(p, rank, note = '') {
+  const a = A.current(), is = list => list.some(n => n.toLowerCase() === p.name.toLowerCase());
+  const button = !a ? '<button id="padd">Log in to add friends</button>' : a.name.toLowerCase() === p.name.toLowerCase() ? '<div>This is you</div>'
+    : is(a.friends) ? '<button disabled>Already your friend</button>' : is(a.requests) ? '<button id="padd">Accept friend request</button>'
+    : is(a.sent) ? '<button disabled>Request sent</button>' : '<button id="padd">Add friend</button>';
+  screen(`<div class="page"><div class="box"><h2>${esc(p.name)}</h2><div class="big">${p.elo}</div><div>Rank #${rank}</div>
+    <p style="margin-top:10px">${lastSeen(p.ago)}</p>${p.created ? `<p>Account created ${new Date(p.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
+    <div style="margin-top:12px">${button}</div><div class="err">${note}</div></div><div class="grid">${records(p)}</div></div><button id="bk">Back</button>`);
+  on('bk', scoreboard);
+  if ($('padd')) on('padd', () => {
+    if (!a) return account();
+    const err = A.addFriend(p.name), now = A.current();
+    if (!err) tellFriend(p.name, now.friends.some(n => n.toLowerCase() === p.name.toLowerCase()) ? 'friend-ok' : 'friend');
+    playerCard(p, rank, err || '');
+  });
+}
+// al doilea rand din profil: recordurile (vin de pe server, odata cu clasamentul)
+function records(p) {
+  return [[p?.minElo, 'Lowest score'], [p?.maxElo, 'Highest score'], [p?.bestRank, 'Best rank'], [p?.worstRank, 'Worst rank']]
+    .map(([v, l]) => `<div class="box"><b>${v === undefined || v === null ? '–' : (l.endsWith('rank') ? '#' : '') + v}</b>${l}</div>`).join('');
+}
 async function scoreboard() {
   const draw = body => screen(`<div class="page"><div class="box"><h2>Scoreboard</h2>${body}</div></div><button id="bk">Back</button>`);
   draw('Loading…');
@@ -1003,8 +1098,9 @@ async function scoreboard() {
   if (!box.isConnected || $('cover').hidden) return;
   const me = myName()?.toLowerCase();
   draw(!list ? "Can't reach the server. Try again." : !list.length ? 'No players yet.' : `<table><tr><th>#</th><th>Player</th><th>Score</th></tr>${list.map((p, i) =>
-    `<tr${p.name.toLowerCase() === me ? ' style="color:var(--gold, #d9b36c);font-weight:700"' : ''}><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.elo}</td></tr>`).join('')}</table>`);
+    `<tr data-player="${i}" style="cursor:pointer${p.name.toLowerCase() === me ? ';color:var(--gold);font-weight:700' : ''}"><td>${p.rank ?? i + 1}</td><td>${esc(p.name)}</td><td>${p.elo}</td></tr>`).join('')}</table>`);
   on('bk', menu);
+  document.querySelectorAll('#cover [data-player]').forEach(tr => tr.onclick = () => playerCard(list[tr.dataset.player], list[tr.dataset.player].rank ?? +tr.dataset.player + 1));
 }
 const setLift = () => document.documentElement.style.setProperty('--lift', animSec ? '.3s' : '0s');
 setLift();
@@ -1076,7 +1172,13 @@ function ask(html, yes, no) {
   on('yes', () => { close(); yes(); });
   on('no', () => { close(); no(); });
 }
-const tellFriend = (name, t) => TektonNet.tell(name, { t, name: myName() });
+const tellFriend = (name, t) => {
+  if (t.startsWith('friend')) A.mail(name, t);   // ramane pe server pana il citeste
+  TektonNet.tell(name, { t, name: myName() });
+};
+const ping = () => A.ping().then(list => list.forEach(friendMessage));
+setInterval(ping, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
 const refreshFriends = msg => { if (!$('cover').hidden && $('friend')) friendsPage(msg); };
 function acceptRequest(name) { A.acceptFriend(name); tellFriend(name, 'friend-ok'); refreshFriends(); }
 function declineRequest(name) { A.declineFriend(name); tellFriend(name, 'friend-no'); refreshFriends(); }
@@ -1145,7 +1247,7 @@ function loginForm() {
     const err = await fn($('user').value, $('pass').value);
     if ($('in')) $('in').disabled = $('new').disabled = false;
     if (!$('err')) return;
-    if (err) $('err').textContent = err; else { online_(); resend(); page('profile'); }
+    if (err) $('err').textContent = err; else { online_(); resend(); ping(); page('profile'); }
   };
   document.querySelector('#cover form').onsubmit = e => { e.preventDefault(); go(A.login); };
   on('new', () => go(A.register));
@@ -1166,11 +1268,15 @@ function page(tab) {
     const cell = (v, l) => `<div class="box"><b>${v}</b>${l}</div>`;
     frame(tab, `<div class="page"><div class="box"><h2>${esc(a.name)}</h2><div class="big">${a.elo}</div></div>
       <div class="grid">${cell(s.games, 'Games')}${cell(s.wins, 'Wins')}${cell(s.losses, 'Losses')}${cell(s.winrate + '%', 'Win rate')}${cell(s.streak, 'Win streak')}${cell(s.best, 'Best streak')}${cell(s.turns, 'Turns per game')}${cell(a.friends.length, 'Friends')}</div>
+      <div class="grid" id="records">${records()}</div>
       <div class="box">Most played: ${s.top.length ? s.top.map(([id, n]) => `${C[id].name} (${n})`).join(', ') : 'no games yet'}</div></div>`);
+    const box = $('records');
+    A.top().then(list => { const me = list?.find(p => p.name.toLowerCase() === a.name.toLowerCase()); if (me && box.isConnected) box.innerHTML = records(me); });
   } else if (tab === 'history') {
-    frame(tab, `<div class="page"><div class="box">${a.history.length ? `<table><tr><th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Score</th></tr>${a.history.map((h, i) =>
+    const games = A.played(a);
+    frame(tab, `<div class="page"><div class="box">${games.length ? `<table><tr><th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th><th>Turns</th><th>Score</th></tr>${games.map((h, i) =>
       `<tr data-game="${i}"><td>${new Date(h.date).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td>${h.mode}</td><td>${esc(h.opponent)}</td><td>${RESULT(h.score)}</td><td>${h.turns}</td><td>${h.delta === undefined ? '–' : (h.delta > 0 ? '+' : '') + h.delta}</td></tr>`).join('')}</table>` : 'No games yet.'}</div></div>`);
-    document.querySelectorAll('#cover [data-game]').forEach(tr => tr.onclick = () => openGame(a.history[tr.dataset.game]));
+    document.querySelectorAll('#cover [data-game]').forEach(tr => tr.onclick = () => openGame(games[tr.dataset.game]));
   } else if (tab === 'friends') friendsPage();
   else deckPage();
 }
@@ -1287,7 +1393,7 @@ function deckPage(msg = '') {
   list.forEach((d, i) => {
     const ready = !A.deckError(d.cards, C), fan = d.cards.filter(id => C[id]).slice(0, 5);
     const tile = el('tile' + (i === active && ready ? ' used' : ''), `<div class="fan">${fan.map(id => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
-      <b>${esc(d.name)}</b><span>${d.cards.length} / ${A.DECK_SIZE}${ready ? '' : ' · not ready'}</span>
+      <b>${esc(d.name)}</b><span>${d.cards.length} cards${ready ? '' : ' · not ready'}</span>
       ${i === active && ready ? '<em>In use</em>' : `<button ${ready ? '' : 'disabled'}>Use this deck</button>`}`);
     tile.onclick = () => editDeck(i);
     const use = tile.querySelector('button');
@@ -1307,7 +1413,7 @@ function editDeck(index, msg) {
       <div class="err" id="err"></div><div class="cards" id="mine"></div></section>${panel.html}</div>`);
   const mark = () => [...$('results').children].forEach(d => d.classList.toggle('in', deck.includes(+d.dataset.id)));
   const show = (text = '') => {
-    $('count').textContent = deck.length + ' / ' + A.DECK_SIZE;
+    $('count').textContent = `${deck.length} cards (${A.MIN_DECK}-${A.DECK_SIZE})`;
     $('err').textContent = text;
     $('mine').replaceChildren(...deck.slice().sort((x, y) => x - y).map(id => cardThumb(id, toggle)));
     if (!deck.length) $('mine').innerHTML = '<p>This deck is empty. Search on the right and click a card to add it.</p>';
@@ -1448,22 +1554,58 @@ $('end').onclick = () => {
 // mana iese cand mouse-ul ajunge jos, oriunde pe latime
 document.addEventListener('mousemove', e => {
   const hand = document.querySelector('.hand');
-  if (!hand || !hand.firstChild) return;
+  if (TOUCH || !hand || !hand.firstChild) return;
   const d = innerHeight - e.clientY, ch = hand.firstChild.firstChild.offsetHeight;
   handUp = !drawing() && (d <= 45 || (handUp && d <= ch && (sel === null || !!e.target.closest('.hand'))));
   hand.classList.toggle('up', handUp);
 });
 // click dreapta pe o carte: se deschide mare pe mijloc; in alta parte: anuleaza selectia
-document.addEventListener('contextmenu', e => {
-  e.preventDefault();
+function inspect(target) {
   if (!$('zoom').hidden) return closeZoom();
-  for (let n = e.target; n && n !== document.body; n = n.parentElement) {
+  for (let n = target; n && n !== document.body; n = n.parentElement) {
     if (n.dataset.ref) { infoRef(n.dataset.ref); return openZoom(''); }
     if (n.onmouseenter) { n.onmouseenter(); return openZoom(''); }
   }
   reset(); say(''); if (T.G) render();
-});
+}
+document.addEventListener('contextmenu', e => { e.preventDefault(); if (!TOUCH) inspect(e.target); });
 $('zoom').addEventListener('click', closeZoom);
+
+/* ---------- telefon: atingi in loc de mouse ---------- */
+if (TOUCH) {
+  // tii apasat pe o carte = click dreapta
+  let press = null, held = false;
+  document.addEventListener('touchstart', e => {
+    clearTimeout(press?.timer); held = false;
+    if (e.touches.length !== 1) return;
+    const { clientX: x, clientY: y } = e.touches[0], target = e.target;
+    if (target.closest('input, select, #zoom')) return;
+    press = { x, y, timer: setTimeout(() => { held = true; inspect(target); offerSacrifice(target); }, 450) };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (press && Math.hypot(e.touches[0].clientX - press.x, e.touches[0].clientY - press.y) > 12) clearTimeout(press.timer);
+  }, { passive: true });
+  document.addEventListener('touchend', e => { clearTimeout(press?.timer); if (held && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchcancel', () => clearTimeout(press?.timer));
+  // prima atingere ridica mana, a doua alege cartea
+  document.addEventListener('click', e => {
+    const hand = document.querySelector('.hand');
+    if (!hand || !$('cover').hidden || !$('zoom').hidden) return;
+    const inHand = e.target.closest('.hand');
+    if (inHand && !handUp) { handUp = true; hand.classList.add('up'); e.stopPropagation(); return; }
+    if (!inHand && handUp) { handUp = false; hand.classList.remove('up'); }
+  }, true);
+}
+// fara drag and drop: sacrificiul voluntar e un buton pe cartea tinuta apasat
+function offerSacrifice(target) {
+  const slot = target.closest('.slot');
+  if (!slot || busy || $('zoom').hidden || !T.G || T.G.phase !== 'play') return;
+  const [side, li, zone] = slot.dataset.pos.split('-');
+  if (+side !== T.G.cur || zone !== 'c' || !T.G.players[side].field[li].c || T.fresh(+li)) return;
+  const b = el(''); b.innerHTML = '<button id="zsac">Sacrifice for 1 Soul Coin</button>';
+  b.onclick = e => { e.stopPropagation(); closeZoom(); reset(); say(T.sacrifice(+li) || ''); render(); };
+  $('zoom').append(b);
+}
 // butonul Back din timpul meciului face ce face Escape
 $('esc').onclick = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 document.addEventListener('keydown', e => {
@@ -1479,6 +1621,7 @@ resend();
 menu();
 // contul de pe server: se ia dupa ce apare meniul
 A.sync().then(changed => {
+  ping();
   if (!changed) return;
   online_(); resend();
   const tab = document.querySelector('#cover .tabs .on');

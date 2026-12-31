@@ -104,7 +104,9 @@ function simulate(fn) { const r = rnd; rnd = () => 0.75; try { fn(); } finally {
 function newGame(random, names, manual, own) {
   rnd = random || Math.random;
   const rest = d => range(1, 100).filter(n => !d.includes(n)).slice(0, 50);
-  const decks = own && (own[0] || own[1]) ? [own[0] || rest(own[1]), own[1] || rest(own[0])] : shuffle([DECK_A, DECK_B]);
+  // daca deckul facut are sub 50 de carti, celalalt primeste un deck standard
+  const spare = d => d.length < 50 ? shuffle([DECK_A, DECK_B])[0] : rest(d);
+  const decks = own && (own[0] || own[1]) ? [own[0] || spare(own[1]), own[1] || spare(own[0])] : shuffle([DECK_A, DECK_B]);
   G = { manual: manual || [false, false], phase: 'start', logPh: [], cur: 0, turnNo: 0, frozenUntil: 0, winner: null, log: [], history: [],
     players: decks.map((d, i) => ({ name: names ? names[i] : 'Player ' + (i + 1), life: 20, coins: 0, mana: 0, loan: 0, turns: 0,
       deck: shuffle(d.slice()), hand: [], dead: [], field: [0,1,2,3].map(() => ({ c: null, s: null, es: [] })) })) };
