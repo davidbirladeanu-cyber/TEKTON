@@ -81,7 +81,7 @@ button:disabled{opacity:.4;cursor:default}
 #preview{width:100%;height:100%;border-radius:10px;display:block}
 #info{font-size:11.5px;color:#c9c2d8;line-height:1.3;background:#14121ae6;border-radius:6px;padding:4px 8px}
 #info:empty{display:none}
-#log{position:fixed;right:1vw;width:var(--rw);top:calc(var(--prev) + 118px);bottom:12px;overflow:auto;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px 8px;font-size:12px;line-height:1.4;color:#c9c2d8}
+#log{position:fixed;right:1vw;width:var(--rw);top:calc(var(--prev) + 154px);bottom:12px;overflow:auto;z-index:6;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 10px 8px;font-size:12px;line-height:1.4;color:#c9c2d8}
 #log section{padding:7px 0}
 #log section+section{border-top:1px solid var(--gold)}
 #log h4{color:var(--gold);font-size:13px;text-align:center}
@@ -197,11 +197,7 @@ button:disabled{opacity:.4;cursor:default}
 #cover .search{gap:5px;padding:8px}
 #cover .search input,#cover .search select{padding:4px 8px}
 #cover .search .row button{padding:4px 12px}
-#replay{position:fixed;left:1vw;bottom:12px;width:var(--rw);z-index:9;display:flex;flex-direction:column;gap:6px;text-align:center;background:var(--panel);border:1px solid var(--gold);border-radius:8px;padding:8px;font-size:12px}
-#replay[hidden],#invite[hidden]{display:none}
-#replay div{display:flex;gap:4px}
-#replay div button{flex:1;padding:5px 0}
-#replay input{width:100%;accent-color:var(--gold)}
+#invite[hidden]{display:none}
 #invite{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:70;display:flex;gap:10px;align-items:center;background:var(--panel);border:2px solid var(--gold);border-radius:10px;padding:10px 16px}
 #cover input{background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:9px;font:inherit;font-size:18px;letter-spacing:4px;text-align:center;text-transform:uppercase;width:150px;min-width:0}
 #cover .code{font-size:34px;letter-spacing:8px;color:var(--gold);user-select:text}
@@ -224,7 +220,7 @@ button:disabled{opacity:.4;cursor:default}
   :root{--peek:18px;--rw:min(clamp(120px,19vw,200px),36vh)}
   .guide{top:calc(var(--prev) + 8px);height:74px;padding:3px 4px;gap:1px;font-size:10px;line-height:1.2}
   #side{top:4px}
-  #log{top:calc(var(--prev) + 86px);bottom:4px;font-size:10px;padding:0 5px 4px}
+  #log{top:calc(var(--prev) + 114px);bottom:4px;font-size:10px;padding:0 5px 4px}
   .players{gap:3px}
   .half{gap:3px}
   .pl{padding:3px}
@@ -268,10 +264,9 @@ button:disabled{opacity:.4;cursor:default}
   #cover .spot{display:none}
 }
 /* inapoi prin meci, in timp ce se joaca */
-#mbar{position:fixed;left:1vw;bottom:12px;width:var(--rw);z-index:9;display:flex;flex-direction:column;gap:5px;text-align:center;font-size:12px}
-#mbar[hidden],#mbar [hidden]{display:none}
-#mbar div{display:flex;gap:4px}
-#mbar div button{flex:1;padding:5px 0}
+#mbar{position:fixed;right:1vw;width:var(--rw);top:calc(var(--prev) + 116px);height:32px;z-index:7;display:flex;gap:4px}
+#mbar[hidden]{display:none}
+#mbar button{flex:1;min-width:0;padding:0}
 .clock{margin-top:.3em;font-size:1.25em;font-weight:700;font-variant-numeric:tabular-nums}
 .clock.low{color:#ff6b6b}
 /* pe telefon fara cartea mare din dreapta, iar mana se ridica de 1.5 ori mai mare */
@@ -279,12 +274,16 @@ button:disabled{opacity:.4;cursor:default}
   :root{--hh:calc(var(--ch) * 1.5)}
   #side{display:none}
   .guide{top:6px}
-  #log{top:90px}
+  #mbar{top:102px}
+  #log{top:140px}
 }
 @media (max-height:520px){
-  #mbar{bottom:4px;font-size:10px;gap:2px}
-  #mbar div button,#mb-live{padding:3px 0}
+  #mbar{top:calc(var(--prev) + 85px);height:25px;font-size:11px;gap:2px}
   .clock{margin-top:0;font-size:1.15em}
+}
+@media (pointer:coarse) and (max-height:520px){
+  #mbar{top:83px}
+  #log{top:111px}
 }
 </style></head><body>
 <main id="board"></main>
@@ -296,9 +295,8 @@ button:disabled{opacity:.4;cursor:default}
 <div id="cover"></div>
 <div id="report" hidden></div>
 <button id="esc">Back</button>
-<div id="replay" hidden><div><button id="rp-first">«</button><button id="rp-prev">‹</button><button id="rp-play">❚❚</button><button id="rp-next">›</button><button id="rp-last">»</button></div><input id="rp-pos" type="range" min="0" value="0"><span id="rp-text"></span><button id="rp-exit">Exit replay</button></div>
 <div id="invite" hidden></div>
-<div id="mbar" hidden><div><button id="mb-rback" title="Round back">&lt;&lt;</button><button id="mb-tback" title="Turn back">&lt;</button><button id="mb-tnext" title="Turn forward">&gt;</button><button id="mb-rnext" title="Round forward">&gt;&gt;</button></div><span id="mb-text"></span><button id="mb-live">Back to game</button></div>
+<div id="mbar" hidden><button id="mb-rback" title="Round back">&lt;&lt;</button><button id="mb-tback" title="Turn back">&lt;</button><button id="mb-live" title="Back to the start position">&#8635;</button><button id="mb-tnext" title="Turn forward">&gt;</button><button id="mb-rnext" title="Round forward">&gt;&gt;</button></div>
 <div id="rotate">Turn your phone sideways to play</div>
 <script src="game.js"></script>
 <script src="ai.js"></script>
@@ -894,7 +892,7 @@ function render() {
   animate(was, handWas);
   renderLog();
   endBtn.disabled = busy;
-  if (replay) return replayBar();
+  if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
   if (frame !== frames[frames.length - 1]) frames.push(frame);
   if (G.winner !== null) { closeRecord(); endScreen(); }
@@ -950,17 +948,6 @@ function reportHtml() {
       ${r.idle.length ? `<br>Could have attacked but didn't: ${r.idle.join(', ')}.` : ''}
       ${r.unplayed.length ? `<br>Left in hand although you could play them: ${r.unplayed.join(', ')}.` : ''}</section>`).join('');
 }
-function gamePage() {
-  const css = 'body{background:#14121a;color:#e8e4ee;font:14px sans-serif;max-width:760px;margin:24px auto}section{background:#1f1c28;border-radius:8px;padding:12px 16px;margin:12px 0;line-height:1.5}h3{color:#d9b36c}.bad{border-left:4px solid #ff6b6b}.mid2{border-left:4px solid #e8c87f}.good{border-left:4px solid #6fd08c}';
-  const page = `<!DOCTYPE html><meta charset="utf-8"><title>Tekton game</title><style>${css}</style>${reportHtml()}<section><h3>All moves</h3>${T.G.log.slice().reverse().map(T.plain).join('<br>')}</section>`;
-  return page;
-}
-function download(page) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
-  a.download = 'tekton-game.html'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 /* ---------- ceasul: 25 de minute de fiecare ---------- */
 const CLOCK = 25 * 60 * 1000;
 let clock = [CLOCK, CLOCK], timing = false, ticked = 0;
@@ -1002,10 +989,10 @@ function look(dir, by) {
   if (!frames.length || T.G.winner !== null && !replay) return;
   const at = replay ? replay.i : frames.length - 1;
   const to = dir < 0 ? starts(by).filter(i => i < at).pop() : starts(by).find(i => i > at);
-  if (to === undefined) return dir > 0 ? leaveReview() : undefined;
+  if (to === undefined) return dir < 0 || !replay ? undefined : replay.live ? leaveReview() : goFrame(frames.length - 1);
   if (!replay) {
     clearTimeout(timer); closeZoom();
-    replay = { me: view(), last: T.G, i: at, playing: false, live: true, timer: null };
+    replay = { me: view(), last: T.G, i: at, live: true };
   }
   lastSnap = null; dropFlights(); goFrame(to); lastSnap = null;
 }
@@ -1018,16 +1005,15 @@ function leaveReview(show = true) {
   if (busy && !online) timer = setTimeout(botStep, stepDelay());
 }
 function reviewBar() {
-  const live = replay && replay.live;
-  $('mbar').hidden = !!replay && !live;
-  $('mb-live').hidden = !live;
-  $('mb-text').textContent = live ? `Looking back · Turn ${T.G.turnNo}` : '';
+  $('mb-live').disabled = !replay || !replay.live && !replay.i;
+  $('mbar').hidden = false;
 }
 $('mb-rback').onclick = () => look(-1, 2);
 $('mb-tback').onclick = () => look(-1, 1);
 $('mb-tnext').onclick = () => { if (replay) look(1, 1); };
 $('mb-rnext').onclick = () => { if (replay) look(1, 2); };
-$('mb-live').onclick = () => leaveReview();
+// la mijloc: in meci te aduce la prezent, in reluare la inceput
+$('mb-live').onclick = () => { if (replay) replay.live ? leaveReview() : goFrame(0); };
 
 /* ---------- reluarea partidei ---------- */
 function showReplay(game) {
@@ -1035,9 +1021,9 @@ function showReplay(game) {
   clearTimeout(timer); clearTimeout(autoTimer);
   leave(); dropFlights();
   frames = game.frames; colors = colorsFor(game.me);
-  replay = { me: game.me, last: T.G, i: 0, playing: true, timer: null };
-  $('cover').hidden = true; $('replay').hidden = false;
-  goFrame(0); playOn();
+  replay = { me: game.me, last: T.G, i: 0 };
+  $('cover').hidden = true;
+  goFrame(0);
 }
 // inainte cu un pas se animeaza; la salt sau inapoi se arata direct
 function goFrame(i) {
@@ -1045,34 +1031,9 @@ function goFrame(i) {
   if (i !== replay.i + 1) dropFlights();
   replay.i = i; T.restore(JSON.parse(frames[i])); reset(); say(''); render();
 }
-function playOn() {
-  clearTimeout(replay.timer);
-  if (!replay.playing) return replayBar();
-  replay.timer = setTimeout(() => {
-    if (replay.i >= frames.length - 1) replay.playing = false; else goFrame(replay.i + 1);
-    playOn();
-  }, stepDelay());
-  replayBar();
-}
-function replayBar() {
-  $('rp-play').textContent = replay.playing ? '❚❚' : '▶';
-  $('rp-pos').max = frames.length - 1; $('rp-pos').value = replay.i;
-  $('rp-text').textContent = `Turn ${T.G.turnNo} · step ${replay.i + 1} / ${frames.length}`;
-}
-function stepTo(i) { replay.playing = false; goFrame(i); playOn(); }
-$('rp-first').onclick = () => stepTo(0);
-$('rp-prev').onclick = () => stepTo(replay.i - 1);
-$('rp-next').onclick = () => stepTo(replay.i + 1);
-$('rp-last').onclick = () => stepTo(frames.length - 1);
-$('rp-pos').oninput = e => stepTo(+e.target.value);
-$('rp-play').onclick = () => {
-  if (!replay.playing && replay.i >= frames.length - 1) goFrame(0);
-  replay.playing = !replay.playing; playOn();
-};
-$('rp-exit').onclick = exitReplay;
 function exitReplay() {
-  clearTimeout(replay.timer); dropFlights();
-  T.restore(replay.last); replay = null; busy = false; $('replay').hidden = true;
+  dropFlights();
+  T.restore(replay.last); replay = null; busy = false; $('mbar').hidden = true;
   $('cover').hidden = false;   // inapoi la ecranul de final, neschimbat
 }
 // reluarile meciurilor stau in IndexedDB (ultimele 30), ca sa le poti deschide din History
@@ -1102,9 +1063,8 @@ let lastGame = null;   // partida abia terminata
 function resultScreen(score, game, back, note = '') {
   const c = $('cover'); c.hidden = false;
   c.innerHTML = `<h1 class="result ${score === 1 ? 'won' : score === 0 ? 'lost' : ''}">${score === 1 ? 'YOU WIN' : score === 0 ? 'YOU LOSE' : 'DRAW'}</h1>
-    <div class="menu"><button id="anz" ${game ? '' : 'disabled'}>Replay</button><button id="dl" ${game ? '' : 'disabled'}>Download</button><button id="again">Back</button></div><div class="row">${note}</div>`;
+    <div class="menu"><button id="anz" ${game ? '' : 'disabled'}>Replay</button><button id="again">Back</button></div><div class="row">${note}</div>`;
   $('anz').onclick = () => showReplay(game);
-  $('dl').onclick = () => download(game.page);
   $('again').onclick = back;
 }
 async function openGame(h) {
@@ -1337,7 +1297,7 @@ function finishMatch(score) {
   const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
   const account = A.record({ mode: match.mode, opponent: match.opponent, foe: match.foe, score, turns: T.G.turnNo, cards });
   match = null;
-  lastGame = { frames: frames.slice(), page: gamePage(), me };
+  lastGame = { frames: frames.slice(), me };
   if (account) keepGame(account.history[0].date, lastGame);
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
