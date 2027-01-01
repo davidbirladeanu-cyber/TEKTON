@@ -73,17 +73,19 @@ function blocks() {
   const def = 1 - G.cur, { to, uids } = G.pending, start = T.save();
   const guards = G.players[def].field[to].cs.filter(c => !c.tapped).map(c => c.uid);
   const worth = b => { T.restore(T.save(start)); T.simulate(() => T.block(b)); const v = score(def); T.restore(start); return v; };
-  const chosen = {};
+  let chosen = {};
   let best = worth(chosen);
+  const add = (a, ds) => Object.assign({}, chosen, { [a]: (chosen[a] || []).concat(ds) });
   for (;;) {
     let next = null;
-    uids.forEach(a => guards.forEach(d => {
-      if (chosen[a] || Object.values(chosen).includes(d)) return;
-      const v = worth(Object.assign({}, chosen, { [a]: d }));
-      if (v > best + 0.05) { best = v; next = [a, d]; }
+    const free = guards.filter(d => !Object.values(chosen).flat().includes(d));
+    // un aparator in plus, sau toti cei liberi pe acelasi atacator (ca sa-l omoare impreuna)
+    uids.forEach(a => free.map(d => [d]).concat(free.length > 1 ? [free] : []).forEach(ds => {
+      const b = add(a, ds), v = worth(b);
+      if (v > best + 0.05) { best = v; next = b; }
     }));
     if (!next) return chosen;
-    chosen[next[0]] = next[1];
+    chosen = next;
   }
 }
 // scorul calculatorului (0-3000): cu cat e mai mic, cu atat muta mai des la intamplare. 3000 = cel mai bine
@@ -97,7 +99,7 @@ function defend() {
   if (careless()) {
     chosen = {};
     const free = G.players[1 - G.cur].field[G.pending.to].cs.filter(c => !c.tapped).map(c => c.uid);
-    G.pending.uids.forEach(a => { if (free.length && Math.random() < 0.5) chosen[a] = free.splice(Math.floor(Math.random() * free.length), 1)[0]; });
+    G.pending.uids.forEach(a => { if (free.length && Math.random() < 0.5) chosen[a] = free.splice(Math.floor(Math.random() * free.length), 1); });
   }
   T.block(chosen);
 }

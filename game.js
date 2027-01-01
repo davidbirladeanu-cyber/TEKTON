@@ -336,30 +336,45 @@ function canAttack(u) {
   return [0, 1, 2, 3].some(to => reaches(li, to, c) && !shielded(to)
     && (!blocked(li, to, c) || me().field[li].cs.some(x => ready(x.uid) && reaches(li, to, x) && !blocked(li, to, x))));
 }
-function hit(atk, def, double, back) {
+// o lovitura de marimea dmg; intoarce cat din ea s-a consumat pe tinta
+function hit(atk, def, dmg, back, last = true) {
   const a = stats(atk.pi, atk.li, atk.c), d = stats(def.pi, def.li, def.c);
   const an = cref(atk.pi, atk.li, atk.c), tn = cref(def.pi, def.li, def.c);
-  let dmg = a.atk * (double ? 2 : 1);
-  if (a.has('Erratic') && rnd() < 0.5) { log(an + ' misses (Erratic).'); return; }
-  if (d.has('Slip') && rnd() < 0.5) { log(tn + ' deflects the attack (Slip).'); return; }
-  if (a.has('Unyielding') && dmg <= d.hp) { log(an + " can't get past " + tn + "'s health (Unyielding)."); return; }
-  if (d.has('Bulk') && dmg <= d.hp) { log(tn + ' resists (Bulk).'); return; }
-  def.c.wounds += dmg; log(an + (back ? ' strikes back at ' : ' hits ') + cref(def.pi, def.li, def.c) + ' for ' + dmg + '.');
+  if (d.has('Slip') && rnd() < 0.5) { log(tn + ' deflects the attack (Slip).'); return 0; }
+  if (a.has('Unyielding') && dmg <= d.hp) { log(an + " can't get past " + tn + "'s health (Unyielding)."); return dmg; }
+  if (d.has('Bulk') && dmg <= d.hp) { log(tn + ' resists (Bulk).'); return dmg; }
+  // cu mai multi aparatori, fiecare primeste cat sa moara, restul trece la urmatorul
+  const deal = last ? dmg : Math.min(dmg, d.hp);
+  def.c.wounds += deal; log(an + (back ? ' strikes back at ' : ' hits ') + cref(def.pi, def.li, def.c) + ' for ' + deal + '.');
+  return deal;
 }
-// un atacator contra celui care il apara; atacatorul loveste primul, cine moare nu mai raspunde
-function duel(a, d) {
+// un atacator contra celor care il apara. Cine e mai rapid loveste primul; la egalitate atacatorul. Cine moare nu mai loveste
+function duel(a, ds) {
   const speed = s => s.has('Fast') ? 1 : s.has('Slow') ? -1 : 0;
   const st = x => stats(x.pi, x.li, x.c), alive = x => st(x).hp > 0;
-  const give = (from, to, dbl, back) => {
-    if (helpless(G.players[from.pi].field[from.li], from.c, to.c.id)) log(cref(from.pi, from.li, from.c) + " can't damage " + cref(to.pi, to.li, to.c) + ' without a ' + CARDS[from.c.id].el + ' structure.');
-    else hit(from, to, dbl, back);
+  const cant = (from, to) => {
+    if (!helpless(G.players[from.pi].field[from.li], from.c, to.c.id)) return false;
+    log(cref(from.pi, from.li, from.c) + " can't damage " + cref(to.pi, to.li, to.c) + ' without a ' + CARDS[from.c.id].el + ' structure.');
+    return true;
   };
-  const atk = st(a), def = st(d);
-  if (speed(def) > speed(atk)) { log(cref(d.pi, d.li, d.c) + ' strikes first (' + (def.has('Fast') ? 'Fast' : CARDS[a.c.id].name + ' is Slow') + ').'); give(d, a, false, true); if (alive(a)) give(a, d); }
-  else {
-    give(a, d);
-    if (alive(d)) give(d, a, false, true);
-    else if (def.has('Sacrificed')) give(d, a, true, true);
+  const misses = (x, s) => { if (!s.has('Erratic') || rnd() >= 0.5) return false; log(cref(x.pi, x.li, x.c) + ' misses (Erratic).'); return true; };
+  const back = (d, double) => { if (!cant(d, a) && !misses(d, st(d))) hit(d, a, st(d).atk * (double ? 2 : 1), true); };
+  const atk = st(a);
+  const first = ds.filter(d => speed(st(d)) > speed(atk)), rest = ds.filter(d => !first.includes(d));
+  for (const d of first) {
+    if (!alive(a)) return;
+    log(cref(d.pi, d.li, d.c) + ' strikes first (' + (st(d).has('Fast') ? 'Fast' : CARDS[a.c.id].name + ' is Slow') + ').');
+    back(d, false);
+  }
+  if (!alive(a)) return;
+  // atacatorul isi imparte damage-ul intre aparatori, in ordinea in care au fost alesi
+  const targets = ds.filter(d => !cant(a, d));
+  let left = targets.length && !misses(a, atk) ? atk.atk : 0;
+  targets.forEach((d, i) => { if (left > 0) left -= hit(a, d, left, false, i === targets.length - 1); });
+  for (const d of rest) {
+    if (!alive(a)) return;
+    if (alive(d)) back(d, false);
+    else if (st(d).has('Sacrificed')) back(d, true);
   }
 }
 // ataca linia `to` cu una sau mai multe creaturi de pe aceeasi linie; doar Flying poate alege alta linie.
@@ -379,14 +394,19 @@ function attack(uids, to) {
   G.phase = 'attack';
   G.pending = { li, to, uids };
   log(who(G.cur) + ' attacks with ' + atk.map(a => cref(a.pi, li, a.c)).join(' and ') + '.');
-  if (!opp().field[to].cs.some(c => !c.tapped)) block({});
+  const guards = opp().field[to].cs.filter(c => !c.tapped);
+  // clasic (o creatura pe linie): cine sta in fata apara singur; altfel alege adversarul
+  if (!R().multi) block(guards.length ? { [uids[0]]: guards.map(c => c.uid) } : {});
+  else if (!guards.length) block({});
   return true;
 }
-// blocks: { uid atacator: uid aparator }. Cine nu e aparat loveste structura, apoi jucatorul
+// blocks: { uid atacator: [uid aparatori] }. Mai multi pot apara acelasi atacator, dar fiecare doar unul.
+// Cine nu e aparat loveste structura, apoi jucatorul
+const guardsOf = (blocks, a) => [].concat(blocks[a] || []);
 function canBlock(blocks) {
   if (!G.pending) return false;
-  const used = Object.values(blocks);
-  return new Set(used).size === used.length && Object.keys(blocks).every(a => G.pending.uids.includes(+a) && opp().field[G.pending.to].cs.some(c => c.uid === blocks[a] && !c.tapped));
+  const used = Object.keys(blocks).flatMap(a => guardsOf(blocks, a));
+  return new Set(used).size === used.length && Object.keys(blocks).every(a => G.pending.uids.includes(+a)) && used.every(d => opp().field[G.pending.to].cs.some(c => c.uid === d && !c.tapped));
 }
 function block(blocks) {
   blocks = blocks || {};
@@ -394,15 +414,15 @@ function block(blocks) {
   const { to, uids } = G.pending, oi = 1 - G.cur, o = opp();
   G.pending = null;
   // aleg toti inainte de lovituri: cine apara e "provocat" si, cu Blockade, pune linia la adapost
-  const pairs = uids.map(u => [where(u), blocks[u] ? where(blocks[u]) : null]);
-  pairs.forEach(([, d]) => { if (d) { d.c.provoked = true; d.c.hitTurn = G.turnNo; } });
-  pairs.forEach(([a, d]) => {
+  const pairs = uids.map(u => [where(u), guardsOf(blocks, u).map(where)]);
+  const used = pairs.flatMap(p => p[1].map(d => d.c.uid));
+  pairs.forEach(([, ds]) => ds.forEach(d => { d.c.provoked = true; d.c.hitTurn = G.turnNo; }));
+  pairs.forEach(([a, ds]) => {
     if (!where(a.c.uid) || G.winner !== null) return;
     const slot = o.field[to], st = stats(a.pi, a.li, a.c);
-    if (d && where(d.c.uid)) duel(a, d);
-    else if (d) return;   // aparatorul a murit deja de la alta lovitura
+    if (ds.length) duel(a, ds);
     // neaparat, dar pe linie sta liber un element pe care nu-l poate rani (foc / apa): tot nu trece
-    else if (slot.cs.some(x => !x.tapped && !Object.values(blocks).includes(x.uid) && helpless(me().field[a.li], a.c, x.id)))
+    else if (slot.cs.some(x => !x.tapped && !used.includes(x.uid) && helpless(me().field[a.li], a.c, x.id)))
       log(cref(a.pi, a.li, a.c) + " can't get past without a " + CARDS[a.c.id].el + ' structure.');
     else if (slot.s) {
       if (helpless(me().field[a.li], a.c, slot.s.id)) log(cref(a.pi, a.li, a.c) + " can't damage " + sref(oi, to) + ' without a ' + CARDS[a.c.id].el + ' structure.');
