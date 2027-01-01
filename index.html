@@ -9,6 +9,7 @@ main.multi{padding-left:calc((var(--ch) - var(--cw))/2)}
 #links{position:fixed;inset:0;width:100vw;height:100vh;z-index:6;pointer-events:none}
 #links line{stroke:var(--gold);stroke-width:4;stroke-linecap:round}
 #links circle{fill:var(--gold)}
+#links text{fill:#14121a;font-size:16px;font-weight:700;text-anchor:middle;dominant-baseline:central}
 .slot{width:var(--cw);height:var(--ch);border:1px dashed var(--line);border-radius:6px;position:relative;display:flex;align-items:center;justify-content:center;color:#5d576e;font-size:10px;text-align:center}
 .slot img,.hand img{width:100%;height:100%;border-radius:5px;display:block}
 .slot.ok{border:2px solid var(--gold);cursor:pointer;box-shadow:0 0 10px #d9b36c66}
@@ -23,15 +24,11 @@ main.multi{padding-left:calc((var(--ch) - var(--cw))/2)}
 main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
 .cr img{width:100%;height:100%;border-radius:5px;display:block}
 .cr.tapped>.card,.cr.tapped>.under>.card{transform:rotate(90deg)}
-.cr.can{box-shadow:0 0 12px 2px #6fd08c}
 .cr.ok{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
-.cr.pick{box-shadow:0 0 0 3px var(--gold),0 0 18px 5px var(--gold);transform:translateY(-6px)}
-.cr.foe{box-shadow:0 0 0 3px #ff6b6b,0 0 16px 4px #ff6b6baa}
+.cr.pick{transform:translateY(-6px)}
 .cr.tapped{pointer-events:none;box-shadow:none!important}
 .cr.tapped>.card,.cr.tapped>.under>.card{pointer-events:auto}
 .cr.tapped.ok>.card{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
-.cr.tapped.pick>.card{box-shadow:0 0 0 3px var(--gold),0 0 18px 5px var(--gold)}
-.cr.tapped.foe>.card{box-shadow:0 0 0 3px #ff6b6b,0 0 16px 4px #ff6b6baa}
 .cr.sac>.card img{filter:brightness(.4) sepia(1)}
 .cr>.tag{position:absolute;left:28px;top:38%;transform:translateX(-50%);z-index:3;min-width:2em;padding:3px 8px;border-radius:20px;background:#000d;color:#fff;font-size:13px;text-align:center;border:2px solid var(--gold);pointer-events:none}
 .cr.foe>.tag{border-color:#ff6b6b}
@@ -464,25 +461,30 @@ function after() {
   if (vsAI && busy && !online && T.G.winner === null) { clearTimeout(timer); timer = setTimeout(botStep, stepDelay()); }
 }
 function doAttack(to) {
-  const line = T.where(atk[0])?.li, who = atk.slice();
-  if (T.attack(who, to === undefined ? line : to)) { reset(); say(''); return after(); }
-  const stuck = who.every(u => T.blocked(line, to, T.where(u).c)) ? who[0] : undefined;
-  say(stuck !== undefined ? whyBlocked(stuck, to) : "That attack isn't allowed (only Flying attacks another line).");
+  const who = atk.slice();
+  if (T.attack(who, to)) { reset(); say(''); return after(); }
+  const lane = u => { const a = T.where(u); return to !== undefined && T.stats(T.G.cur, a.li, a.c).has('Flying') ? to : a.li; };
+  const stuck = who.find(u => T.blocked(T.where(u).li, lane(u), T.where(u).c));
+  say(stuck !== undefined ? whyBlocked(stuck, lane(stuck)) : "That attack isn't allowed (only Flying attacks another line).");
   render();
 }
 function doBlock() {
   const blocks = {};
   picks.forEach(([d, a]) => (blocks[a] = blocks[a] || []).push(d));
-  if (!T.block(blocks)) return;
+  if (!T.block(blocks, picks.map(p => p[1]))) return;
   picks = []; aim = null; say(''); after();
 }
 // alegi o creatura de-a ta, apoi atacatorul pe care il opreste (mai multe pot opri acelasi atacator)
 function guard(side, li, u) {
   const p = T.G.pending, mySide = 1 - T.G.cur;
-  if (li !== p.to && side === mySide || !u) return;
+  if (!u) return;
   const attacker = p.uids.includes(u);
   if (!attacker && side !== mySide) return;
-  const give = (a, d) => { picks = picks.filter(x => x[0] !== d).concat([[d, a]]); aim = null; say(''); };
+  if (!attacker && !Object.values(p.to).includes(li)) return say('No attack is coming on that line.');
+  const give = (a, d) => {
+    if (T.where(d).li !== p.to[a]) { aim = null; return say('A creature can only block on its own line.'); }
+    picks = picks.filter(x => x[0] !== d).concat([[d, a]]); aim = null; say('');
+  };
   if (attacker) {
     if (aim !== null && !p.uids.includes(aim)) give(u, aim);
     else { aim = aim === u ? null : u; say(aim ? 'Now click your creature that blocks it.' : ''); }
@@ -501,7 +503,9 @@ function drawBlocks() {
   const mid = u => { const r = q(`.cr[data-u="${u}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.id = 'links';
-  svg.innerHTML = picks.map(([d, a]) => { const [x1, y1] = mid(d), [x2, y2] = mid(a); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x2}" cy="${y2}" r="9"/>`; }).join('');
+  const order = [...new Set(picks.map(p => p[1]))];
+  svg.innerHTML = picks.map(([d, a]) => { const [x1, y1] = mid(d), [x2, y2] = mid(a), x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x2}" cy="${y2}" r="9"/><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y}">${order.indexOf(a) + 1}</text>`; }).join('');
   $('board').append(svg);
 }
 function tryPlayOn(li, u, x) {
@@ -544,8 +548,6 @@ function click(side, li, zone, u, x) {
         if (!T.stats(side, li, u).has('Flying')) return doAttack(li);
         say('Flying: click the line to attack.'); return render();
       }
-      // atacul pleaca de pe o singura linie
-      if (atk.length && T.where(atk[0]).li !== li) atk = [];
       atk.push(u);
       say(T.stats(side, li, u).has('Flying') ? 'Flying: click the line to attack, or press Attack.' : '');
     }
@@ -590,14 +592,14 @@ function isTarget(side, li, zone, u) {
   const G = T.G, p = G.players[G.cur], mine = side === G.cur;
   if (busy || watching()) return false;
   if (G.pending) {
-    if (side === G.cur) return !!u && aim !== null && !G.pending.uids.includes(aim) && G.pending.uids.includes(u);
-    return !!u && li === G.pending.to && !T.where(u).c.tapped;
+    if (side === G.cur) return !!u && aim !== null && !G.pending.uids.includes(aim) && G.pending.uids.includes(u) && T.where(aim).li === G.pending.to[u];
+    return !!u && !T.where(u).c.tapped && Object.values(G.pending.to).includes(li);
   }
   if (G.phase === 'untap') return !!u && T.toUntap().includes(u);
   if (sel === null) {
     const all = atk.map(a => T.where(a));
     // doar cu Flying ai de ales linia, deci doar atunci se aprind liniile adversarului
-    return all.length > 0 && !mine && !u && all.every(a => a && T.stats(G.cur, a.li, a.c).has('Flying')) && all.some(a => !T.blocked(a.li, li, a.c));
+    return !mine && !u && all.some(a => a && T.stats(G.cur, a.li, a.c).has('Flying') && !T.blocked(a.li, li, a.c));
   }
   const id = p.hand[sel], n = T.need(id);
   if (n === 'lane') return mine && zone === 'c' && !u && T.check(sel, { lane: li }, sac) === null;
@@ -613,7 +615,7 @@ function isTarget(side, li, zone, u) {
 function highlight() {
   document.querySelectorAll('#board .slot, #board .cr').forEach(d => {
     const [side, li, zone] = d.dataset.pos.split('-');
-    d.classList.toggle('ok', isTarget(+side, +li, zone, d.dataset.u ? +d.dataset.u : null));
+    d.classList.toggle('ok', (sel !== null || !d.classList.contains('cr')) && isTarget(+side, +li, zone, d.dataset.u ? +d.dataset.u : null));
   });
 }
 const wrap = (id, extra) => { const w = el('card', `<img src="${src(id)}" draggable="false">`); if (extra) w.append(extra); return w; };
@@ -676,7 +678,7 @@ function creatureEl(side, li, c) {
     d.draggable = true;
     d.ondragstart = e => {
       thrown = c.uid;
-      if (fights && !atk.includes(c.uid)) { if (atk.length && T.where(atk[0]).li !== li) atk = []; atk.push(c.uid); }
+      if (fights && !atk.includes(c.uid)) { if (!isMulti()) atk = []; atk.push(c.uid); }
       e.dataTransfer.setData('text', 'a'); highlight();
       if (T.G.phase === 'play') q(`[data-pile="dead-${side}"]`).classList.add('ok');
     };
@@ -684,7 +686,7 @@ function creatureEl(side, li, c) {
   }
   d.onmouseenter = show;
   d.onmouseleave = hide;
-  if (isTarget(side, li, 'c', c.uid)) d.classList.add('ok');
+  if (sel !== null && isTarget(side, li, 'c', c.uid)) d.classList.add('ok');
   wire(d, side, li, 'c', c.uid);
   return d;
 }
@@ -820,7 +822,10 @@ function hasPlay() {
 const ready = () => [0, 1, 2, 3].map(li => T.G.players[T.G.cur].field[li].cs.filter(c => T.canAttack(c.uid)).map(c => c.uid));
 // ataca cu toate creaturile de pe prima linie care poate
 function autoAttack() {
-  return ready().some((uids, li) => uids.length && [li, 0, 1, 2, 3].some(to => T.attack(uids, to)));
+  const r = ready();
+  // mai multe pe linie: ataca toti deodata
+  if (isMulti() && T.attack(r.flat())) return true;
+  return r.some((uids, li) => uids.length && [li, 0, 1, 2, 3].some(to => T.attack(uids, to)));
 }
 function autoStep() {
   const G = T.G;
@@ -1043,11 +1048,11 @@ function render() {
   const defend = defending();
   if (defend) {
     guide.firstElementChild.textContent = 'Defend';
-    guide.lastElementChild.textContent = 'Click your creature, then the attacker it blocks. Several can block the same one. Press Skip to take the damage.';
+    guide.lastElementChild.textContent = 'Click your creature, then the attacker. Fights follow your pick order.';
   } else if (G.pending) {
     guide.firstElementChild.textContent = 'Attack';
     guide.lastElementChild.textContent = 'Your opponent chooses who blocks.';
-  } else if (atk.length && !busy) guide.lastElementChild.textContent = atk.every(u => { const a = T.where(u); return a && T.stats(G.cur, a.li, a.c).has('Flying'); }) ? 'Flying: click the line to attack, or press Attack.' : 'Pick more creatures on this line, then press Attack.';
+  } else if (atk.length && !busy) guide.lastElementChild.textContent = atk.every(u => { const a = T.where(u); return a && T.stats(G.cur, a.li, a.c).has('Flying'); }) ? 'Flying: click the line to attack, or press Attack.' : 'Pick creatures from any line, then press Attack.';
   endBtn.textContent = defend ? (picks.length ? 'Block' : 'Skip') : atk.length ? 'Attack' : 'Skip';
   if (replay) {
     guide.firstElementChild.textContent = practice() ? 'Practice' : 'Replay';

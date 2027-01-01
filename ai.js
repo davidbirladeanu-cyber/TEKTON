@@ -31,6 +31,11 @@ function score(pi) {
 function moves() {
   const G = T.G, me = G.cur, p = G.players[me], list = [];
   if (G.pending) return list;
+  // toti deodata, de pe toate liniile
+  if ((G.rules || T.DEFAULT).multi) {
+    const all = LANES.flatMap(l => p.field[l].cs.filter(c => T.canAttack(c.uid) && !T.blocked(l, l, c)).map(c => ({ l, c })));
+    if (new Set(all.map(a => a.l)).size > 1) list.push({ type: 'attack', uids: all.map(a => a.c.uid) });
+  }
   LANES.forEach(l => {
     const ready = p.field[l].cs.filter(c => T.canAttack(c.uid));
     if (!ready.length) return;
@@ -71,19 +76,22 @@ function blocks() {
   const G = T.G;
   if (!G.pending) return {};
   const def = 1 - G.cur, { to, uids } = G.pending, start = T.save();
-  const guards = G.players[def].field[to].cs.filter(c => !c.tapped).map(c => c.uid);
+  const guardsFor = a => G.players[def].field[to[a]].cs.filter(c => !c.tapped).map(c => c.uid);
   const worth = b => { T.restore(T.save(start)); T.simulate(() => T.block(b)); const v = score(def); T.restore(start); return v; };
   let chosen = {};
   let best = worth(chosen);
   const add = (a, ds) => Object.assign({}, chosen, { [a]: (chosen[a] || []).concat(ds) });
   for (;;) {
     let next = null;
-    const free = guards.filter(d => !Object.values(chosen).flat().includes(d));
-    // un aparator in plus, sau toti cei liberi pe acelasi atacator (ca sa-l omoare impreuna)
-    uids.forEach(a => free.map(d => [d]).concat(free.length > 1 ? [free] : []).forEach(ds => {
-      const b = add(a, ds), v = worth(b);
-      if (v > best + 0.05) { best = v; next = b; }
-    }));
+    const used = Object.values(chosen).flat();
+    // un aparator in plus, sau toti cei liberi de pe linie pe acelasi atacator (ca sa-l omoare impreuna)
+    uids.forEach(a => {
+      const free = guardsFor(a).filter(d => !used.includes(d));
+      free.map(d => [d]).concat(free.length > 1 ? [free] : []).forEach(ds => {
+        const b = add(a, ds), v = worth(b);
+        if (v > best + 0.05) { best = v; next = b; }
+      });
+    });
     if (!next) return chosen;
     chosen = next;
   }
@@ -98,8 +106,11 @@ function defend() {
   let chosen = blocks();
   if (careless()) {
     chosen = {};
-    const free = G.players[1 - G.cur].field[G.pending.to].cs.filter(c => !c.tapped).map(c => c.uid);
-    G.pending.uids.forEach(a => { if (free.length && Math.random() < 0.5) chosen[a] = free.splice(Math.floor(Math.random() * free.length), 1); });
+    const used = [];
+    G.pending.uids.forEach(a => {
+      const free = G.players[1 - G.cur].field[G.pending.to[a]].cs.filter(c => !c.tapped && !used.includes(c.uid)).map(c => c.uid);
+      if (free.length && Math.random() < 0.5) { const d = free[Math.floor(Math.random() * free.length)]; used.push(d); chosen[a] = [d]; }
+    });
   }
   T.block(chosen);
 }

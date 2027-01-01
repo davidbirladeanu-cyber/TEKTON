@@ -377,27 +377,28 @@ function duel(a, ds) {
     else if (st(d).has('Sacrificed')) back(d, true);
   }
 }
-// ataca linia `to` cu una sau mai multe creaturi de pe aceeasi linie; doar Flying poate alege alta linie.
+// ataca cu oricate creaturi, de pe oricate linii. Fiecare merge drept; cele cu Flying merg pe linia `to`, daca e data.
 // Daca adversarul are cu ce apara, atacul asteapta (G.pending) sa aleaga el cine pe cine apara
 function attack(uids, to) {
   uids = [].concat(uids);
   if (!uids.length || new Set(uids).size !== uids.length || !uids.every(canAttack)) return false;
-  const atk = uids.map(where), li = atk[0].li;
-  to = to === undefined ? li : to;
-  // macar unul din grup trebuie sa poata ataca linia singur
-  if (atk.some(a => a.li !== li || !reaches(li, to, a.c)) || atk.every(a => blocked(li, to, a.c))) return false;
+  const atk = uids.map(where), lanes = {};
+  atk.forEach(a => lanes[a.c.uid] = to !== undefined && reaches(a.li, to, a.c) ? to : a.li);
+  if (to !== undefined && !atk.some(a => lanes[a.c.uid] === to)) return false;
+  // pe fiecare linie atacata, macar unul trebuie sa poata ataca singur
+  if (atk.some(x => atk.filter(a => lanes[a.c.uid] === lanes[x.c.uid]).every(a => blocked(a.li, lanes[a.c.uid], a.c)))) return false;
   atk.forEach(a => {
     a.c.lastAtk = me().turns;
-    const st = stats(a.pi, li, a.c);
+    const st = stats(a.pi, a.li, a.c);
     a.c.tapped = !st.has('Untired') && !R().noTap;
   });
   G.phase = 'attack';
-  G.pending = { li, to, uids };
-  log(who(G.cur) + ' attacks with ' + atk.map(a => cref(a.pi, li, a.c)).join(' and ') + '.');
-  const guards = opp().field[to].cs.filter(c => !c.tapped);
+  G.pending = { to: lanes, uids };
+  log(who(G.cur) + ' attacks with ' + atk.map(a => cref(a.pi, a.li, a.c)).join(' and ') + '.');
+  const guards = u => opp().field[lanes[u]].cs.filter(c => !c.tapped);
   // clasic (o creatura pe linie): cine sta in fata apara singur; altfel alege adversarul
-  if (!R().multi) block(guards.length ? { [uids[0]]: guards.map(c => c.uid) } : {});
-  else if (!guards.length) block({});
+  if (!R().multi) block(guards(uids[0]).length ? { [uids[0]]: guards(uids[0]).map(c => c.uid) } : {});
+  else if (!uids.some(u => guards(u).length)) block({});
   return true;
 }
 // blocks: { uid atacator: [uid aparatori] }. Mai multi pot apara acelasi atacator, dar fiecare doar unul.
@@ -406,27 +407,31 @@ const guardsOf = (blocks, a) => [].concat(blocks[a] || []);
 function canBlock(blocks) {
   if (!G.pending) return false;
   const used = Object.keys(blocks).flatMap(a => guardsOf(blocks, a));
-  return new Set(used).size === used.length && Object.keys(blocks).every(a => G.pending.uids.includes(+a)) && used.every(d => opp().field[G.pending.to].cs.some(c => c.uid === d && !c.tapped));
+  // fiecare aparator sta pe linia in care vine atacatorul lui
+  return new Set(used).size === used.length && Object.keys(blocks).every(a => G.pending.uids.includes(+a)
+    && guardsOf(blocks, a).every(d => opp().field[G.pending.to[a]].cs.some(c => c.uid === d && !c.tapped)));
 }
-function block(blocks) {
+// order = atacatorii in ordinea in care i-a ales aparatorul; asa se calculeaza luptele
+function block(blocks, order) {
   blocks = blocks || {};
   if (!canBlock(blocks)) return false;
   const { to, uids } = G.pending, oi = 1 - G.cur, o = opp();
+  const first = [...new Set(order || [])].filter(u => uids.includes(u) && guardsOf(blocks, u).length);
   G.pending = null;
   // aleg toti inainte de lovituri: cine apara e "provocat" si, cu Blockade, pune linia la adapost
-  const pairs = uids.map(u => [where(u), guardsOf(blocks, u).map(where)]);
+  const pairs = first.concat(uids.filter(u => !first.includes(u))).map(u => [where(u), guardsOf(blocks, u).map(where)]);
   const used = pairs.flatMap(p => p[1].map(d => d.c.uid));
   pairs.forEach(([, ds]) => ds.forEach(d => { d.c.provoked = true; d.c.hitTurn = G.turnNo; }));
   pairs.forEach(([a, ds]) => {
     if (!where(a.c.uid) || G.winner !== null) return;
-    const slot = o.field[to], st = stats(a.pi, a.li, a.c);
+    const lane = to[a.c.uid], slot = o.field[lane], st = stats(a.pi, a.li, a.c);
     if (ds.length) duel(a, ds);
     // neaparat, dar pe linie sta liber un element pe care nu-l poate rani (foc / apa): tot nu trece
     else if (slot.cs.some(x => !x.tapped && !used.includes(x.uid) && helpless(me().field[a.li], a.c, x.id)))
       log(cref(a.pi, a.li, a.c) + " can't get past without a " + CARDS[a.c.id].el + ' structure.');
     else if (slot.s) {
-      if (helpless(me().field[a.li], a.c, slot.s.id)) log(cref(a.pi, a.li, a.c) + " can't damage " + sref(oi, to) + ' without a ' + CARDS[a.c.id].el + ' structure.');
-      else { slot.s.wounds += st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + sref(oi, to) + ' for ' + st.atk + '.'); }
+      if (helpless(me().field[a.li], a.c, slot.s.id)) log(cref(a.pi, a.li, a.c) + " can't damage " + sref(oi, lane) + ' without a ' + CARDS[a.c.id].el + ' structure.');
+      else { slot.s.wounds += st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + sref(oi, lane) + ' for ' + st.atk + '.'); }
     } else if (st.has('Erratic') && rnd() < 0.5) log(cref(a.pi, a.li, a.c) + ' misses (Erratic).');
     else { o.life -= st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + who(oi) + ' for ' + st.atk + '.'); }
     cleanup();
