@@ -235,13 +235,15 @@ function saveDeck(i, name, cards) {
   return at;
 }
 const deleteDeck = i => changeDecks((list, active) => { list.splice(i, 1); return active > i ? active - 1 : active; });
-const DECK_SIZE = 50, MIN_DECK = 20;
-// intre 20 si 50 de carti diferite, cu creaturi sau structuri din toate cele 4 elemente
+/* un deck = lista de carti: id (o bucata) sau [id, bucati]. Fara limita de marime, de la o carte in sus */
+const MAX_COPIES = 1e9;
+const entries = cards => cards.map(e => Array.isArray(e) ? e : [e, 1]);
+const deckSize = cards => entries(cards).reduce((n, e) => n + e[1], 0);
 function deckError(ids, cards) {
-  if (!Array.isArray(ids) || ids.some(id => !cards[id]) || new Set(ids).size !== ids.length) return 'Invalid deck.';
-  if (ids.length < MIN_DECK || ids.length > DECK_SIZE) return 'A deck needs ' + MIN_DECK + ' to ' + DECK_SIZE + ' cards (' + ids.length + ' now).';
-  const missing = ['Earth', 'Water', 'Wind', 'Fire'].filter(el => !ids.some(id => cards[id].el === el));
-  return missing.length ? 'Missing element: ' + missing.join(', ') + '.' : null;
+  if (!Array.isArray(ids)) return 'Invalid deck.';
+  const list = entries(ids);
+  if (list.some(([id, n]) => !cards[id] || !Number.isInteger(n) || n < 1 || n > MAX_COPIES) || new Set(list.map(e => e[0])).size !== list.length) return 'Invalid deck.';
+  return list.length ? null : 'A deck needs at least 1 card.';
 }
 // toti jucatorii, de la cel mai mare scor; null daca serverul nu raspunde
 async function top() {
@@ -266,6 +268,6 @@ async function profileOf(name) {
   const r = await rpc('tk_profile', { p_name: name });
   return r && Array.isArray(r.history) ? r : null;
 }
-const api = { profileOf, played, ping, mail, MIN_DECK, top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, DECK_SIZE, RANKED };
+const api = { profileOf, played, ping, mail, entries, deckSize, MAX_COPIES, top, sync, idle: () => queue, current, update, register, login, logout, okName, elo, record, stats, addFriend, acceptFriend, declineFriend, removeFriend, friendRequest, decks, activeDeck, useDeck, saveDeck, deleteDeck, MAX_DECKS, deckError, RANKED };
 if (typeof module !== 'undefined') module.exports = api; else root.TektonAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

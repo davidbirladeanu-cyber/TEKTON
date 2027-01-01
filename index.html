@@ -191,6 +191,9 @@ button:disabled{opacity:.4;cursor:default}
 #cover .cards{flex:1;min-height:0;overflow:auto;display:grid;gap:7px;align-content:start}
 #cover #mine{grid-template-columns:repeat(auto-fill,minmax(105px,1fr))}
 #cover #results{grid-template-columns:repeat(3,1fr)}
+#cover .cards .qty{width:100%;min-width:0;box-sizing:border-box;margin-top:3px;padding:4px 2px;font-size:14px;letter-spacing:0;text-align:center;appearance:textfield;-moz-appearance:textfield}
+#cover .cards .qty::-webkit-inner-spin-button{-webkit-appearance:none}
+#cover .cards .times{text-align:center;font-weight:700;color:var(--gold)}
 #cover .cards p{grid-column:1/-1;text-align:center;color:#9d96ad}
 #cover .builder .row{flex-wrap:wrap}
 #cover .builder section select,#cover #dname{font:inherit;font-size:13px;letter-spacing:0;text-transform:none;text-align:left;width:auto;background:#2e2a3b;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
@@ -434,7 +437,10 @@ function say(t) { msgEl.textContent = t || ''; }
 function reset() { sel = null; sac = []; first = null; atk = []; aim = null; }
 // cine e la calculator cand nu e randul lui de nimic
 const settle = () => { busy = online ? T.actor() !== online.me : vsAI && T.actor() === BOT; };
-const defending = () => !!T.G.pending && !busy && !replay;
+// contra computerului trecutul e de antrenament: daca muti altfel, meciul continua de acolo
+const practice = () => !!replay && !!replay.live && vsAI && !online;
+const watching = () => !!replay && !practice();
+const defending = () => !!T.G.pending && !busy && !watching();
 
 function tryPlay(t) {
   const err = T.play(sel, t, sac);
@@ -505,7 +511,7 @@ function zoneFor(side, li, zone) {
 }
 // u = creatura pe care s-a dat clic (null = locul gol din patrat), x = unde in patrat
 function click(side, li, zone, u, x) {
-  if (busy || replay) return;
+  if (busy || watching()) return;
   const G = T.G;
   if (G.pending) return guard(side, li, u);
   const mine = side === G.cur;
@@ -543,7 +549,7 @@ function click(side, li, zone, u, x) {
   tryPlay({ side, lane: li, zone: zoneFor(side, li, zone), u });
 }
 function drop(side, li, zone, u, x) {
-  if (busy || replay) return;
+  if (busy || watching()) return;
   const G = T.G, mine = side === G.cur;
   if (sel === null) {
     if (thrown === null || G.pending) return;
@@ -563,7 +569,7 @@ function pairs(need) {
 }
 function isTarget(side, li, zone, u) {
   const G = T.G, p = G.players[G.cur], mine = side === G.cur;
-  if (busy || replay) return false;
+  if (busy || watching()) return false;
   if (G.pending) {
     if (side === G.cur) return !!u && aim !== null && !G.pending.uids.includes(aim) && G.pending.uids.includes(u);
     return !!u && li === G.pending.to && !T.where(u).c.tapped;
@@ -881,7 +887,7 @@ function snap() {
     if (s.s) put('s' + pi + ':' + s.s.id, 's', s.s.id, { wounds: s.s.wounds });
     s.es.forEach(e => put('e' + pi + ':' + li + ':' + e.id + ':' + e.placed, 's', e.id, { under: !!s.s }));
   }));
-  return { items, logLen: T.G.log.length, pl: T.G.players.map(p => ({ hand: p.hand.slice(), deck: p.deck.length, dead: p.dead.length, life: p.life })) };
+  return { items, logLen: T.G.log.length, pl: T.G.players.map(p => ({ hand: p.hand.slice(), deck: p.left, dead: p.dead.length, life: p.life })) };
 }
 const q = sel => document.querySelector('#board ' + sel);
 const handImg = i => q(`.hand > div:nth-child(${i + 1}) img`);
@@ -964,7 +970,7 @@ function animate(was, handWas) {
         fly(from, () => q(`[data-pile="dead-${pi}"] .top`), image(src(id))(), k === all.length - 1, k * 90);
       });
       // trase din deck
-      let drawn = was.pl[pi].deck - p.deck.length;
+      let drawn = was.pl[pi].deck - p.left;
       if (drawn <= 0) return;
       for (let k = 0; k < drawn; k++) play('draw', k * .15);
       if (!moving) return;
@@ -987,7 +993,8 @@ function animate(was, handWas) {
 }
 function render() {
   clearTimeout(autoTimer);
-  if (replay) busy = true;
+  if (practice() && JSON.stringify(Object.assign({}, T.G, { history: [] })) !== frames[replay.i]) branch();
+  if (replay) busy = !(practice() && T.G.winner === null && T.actor() === HUMAN);
   const G = T.G, a = view(), b = 1 - a, p = G.players[a], o = G.players[b], board = $('board');
   const was = lastSnap, handWas = [...board.querySelectorAll('.hand img')].map(rectOf);
   crWas = {};
@@ -1001,7 +1008,7 @@ function render() {
     for (let i = 0; i < 4; i++) board.append(at(slotEl(side, i, zone), row, i + 1));
   });
   board.append(el('mid'));
-  board.append(at(pile('Deck', o.deck.length, b), 1, 5), at(deadPile(b), 2, 5));
+  board.append(at(pile('Deck', o.left, b), 1, 5), at(deadPile(b), 2, 5));
   // datele jucatorilor in stanga: adversarul deasupra liniei de mijloc, tu dedesubt
   const left = el('players'), top = el('half top'), bottom = el('half');
   top.append(panel(b)); bottom.append(panel(a));
@@ -1019,12 +1026,14 @@ function render() {
   } else if (atk.length && !busy) guide.lastElementChild.textContent = 'Pick more creatures on this line, then press Attack or click a line on the other side.';
   endBtn.textContent = defend ? (Object.keys(picks).length ? 'Block' : 'Skip') : atk.length ? 'Attack' : 'Skip';
   if (replay) {
-    guide.firstElementChild.textContent = 'Replay';
-    guide.lastElementChild.textContent = replay.live ? 'The game goes on. Your clock keeps running.' : 'Watch the game again, step by step.';
+    guide.firstElementChild.textContent = practice() ? 'Practice' : 'Replay';
+    guide.lastElementChild.textContent = practice() ? 'Practice: make a different move to change the match, or press the middle button to go back.'
+      : replay.live ? 'The game goes on. Your clock keeps running.' : 'Watch the game again, step by step.';
+    if (practice() && T.actor() === BOT) endBtn.textContent = 'Play from here';
   }
   left.append(top, endBtn, bottom); board.append(left);
   reviewBar();
-  const myDeck = pile('Deck', p.deck.length, a);
+  const myDeck = pile('Deck', p.left, a);
   if (G.phase === 'draw' && !busy && !G.pending) {
     myDeck.classList.add('ok');
     myDeck.onclick = () => { T.drawStep(); say(''); render(); };
@@ -1073,13 +1082,13 @@ function render() {
     };
     hand.append(d);
   });
-  const myDraw = was && animSec > 0 && was.pl[a].deck > p.deck.length;
+  const myDraw = was && animSec > 0 && was.pl[a].deck > p.left;
   if (myDraw || drawing()) handUp = false;
   if (handUp) hand.classList.add('up');
   board.append(hand);
   animate(was, handWas);
   renderLog();
-  endBtn.disabled = busy;
+  endBtn.disabled = busy && !practice();
   if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
   if (frame !== frames[frames.length - 1]) frames.push(frame);
@@ -1143,6 +1152,14 @@ function look(dir, by) {
     replay = { me: view(), last: T.G, i: at, live: true };
   }
   lastSnap = null; dropFlights(); goFrame(to); lastSnap = null;
+}
+// tot ce era dupa momentul ales se sterge si se joaca de aici
+function branch() {
+  const i = replay.i, now = T.G;
+  // ce tine minte Time Travel: inceputurile ultimelor ture de pana aici
+  now.history = starts(1).filter(k => k <= i).slice(-4).map(k => JSON.parse(frames[k]));
+  frames.length = i + 1;
+  replay = null;
 }
 function leaveReview(show = true) {
   if (!replay || !replay.live) return;
@@ -1315,12 +1332,12 @@ function playerCard(p, rank, note = '', data = null, back = scoreboard, tab = 'p
   const shelf = document.querySelector('#cover .shelf');
   if (!shelf || tab !== 'deck' || !d.decks.length) return;
   const open = i => {
-    $('theirs').replaceChildren(...d.decks[i].cards.slice().sort((x, y) => x - y).map(id => cardThumb(id, n => { info(n); openZoom(''); })));
+    $('theirs').replaceChildren(...A.entries(d.decks[i].cards).slice().sort((x, y) => x[0] - y[0]).map(([id, n]) => counted_(cardThumb(id, c => { info(c); openZoom(''); }), n)));
     [...shelf.children].forEach((t, n) => t.classList.toggle('used', n === i));
   };
   d.decks.forEach((deck, i) => {
-    const tile = el('tile', `<div class="fan">${deck.cards.slice(0, 5).map(id => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
-      <b>${esc(deck.name)}</b><span>${deck.cards.length} cards</span><button>Copy to my decks</button>`);
+    const tile = el('tile', `<div class="fan">${A.entries(deck.cards).slice(0, 5).map(([id]) => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
+      <b>${esc(deck.name)}</b><span>${A.deckSize(deck.cards)} cards</span><button>Copy to my decks</button>`);
     tile.onclick = () => open(i);
     tile.querySelector('button').onclick = e => {
       e.stopPropagation();
@@ -1338,13 +1355,20 @@ function playerCard(p, rank, note = '', data = null, back = scoreboard, tab = 'p
 // datele altui cont sunt scrise de el: se verifica inainte de afisare
 function theirs(data) {
   const list = x => Array.isArray(x) ? x : [], num = (v, other) => Number.isFinite(v) ? v : other;
-  const cards = x => [...new Set(list(x).filter(id => Number.isInteger(id) && C[id]))];
+  const cards = x => {
+    const seen = new Set();
+    return list(x).filter(e => {
+      const [id, n] = Array.isArray(e) ? e : [e, 1];
+      if (!Number.isInteger(id) || !C[id] || !Number.isInteger(n) || n < 1 || n > A.MAX_COPIES || seen.has(id)) return false;
+      return !!seen.add(id);
+    });
+  };
   const names = Array.isArray(data.friendList) ? data.friendList.filter(A.okName) : null;
   return {
     history: list(data.history).filter(h => h && typeof h === 'object').map(h => ({ date: num(h.date, 0), mode: String(h.mode || ''), opponent: String(h.opponent || '').slice(0, 24),
       score: num(h.score, 0), turns: num(h.turns, 0), delta: num(h.delta, null), cards: list(h.cards).filter(Number.isInteger) })),
     names, count: names ? names.length : num(data.friends, 0),
-    decks: Array.isArray(data.decks) ? data.decks.slice(0, A.MAX_DECKS).filter(Boolean).map(x => ({ name: String(x.name || 'Deck').slice(0, 24), cards: cards(x.cards).slice(0, A.DECK_SIZE) })) : null,
+    decks: Array.isArray(data.decks) ? data.decks.slice(0, A.MAX_DECKS).filter(Boolean).map(x => ({ name: String(x.name || 'Deck').slice(0, 24), cards: cards(x.cards) })) : null,
     active: num(data.active, 0)
   };
 }
@@ -1668,15 +1692,17 @@ function cardThumb(id, click) {
   d.onclick = () => click(id);
   return d;
 }
+// pe deckurile altora: cate bucati are cartea, daca sunt mai multe
+function counted_(node, n) { if (n > 1) node.append(el('times', '×' + n)); return node; }
 function deckPage(msg = '') {
   const a = A.current(), list = A.decks(a), active = A.activeDeck(a);
   frame('deck', `<div class="page wide"><div class="row"><button id="new">New deck</button></div><div class="err">${msg}</div><div class="shelf"></div>
     ${list.length ? '' : '<div class="row">No decks yet. Without one you play with a standard deck.</div>'}</div>`);
   const shelf = document.querySelector('#cover .shelf');
   list.forEach((d, i) => {
-    const ready = !A.deckError(d.cards, C), fan = d.cards.filter(id => C[id]).slice(0, 5);
+    const ready = !A.deckError(d.cards, C), fan = A.entries(d.cards).map(e => e[0]).filter(id => C[id]).slice(0, 5);
     const tile = el('tile' + (i === active && ready ? ' used' : ''), `<div class="fan">${fan.map(id => `<img src="${src(id)}" alt="">`).join('') || '<img src="back.jpg" alt="">'}</div>
-      <b>${esc(d.name)}</b><span>${d.cards.length} cards${ready ? '' : ' · not ready'}</span>
+      <b>${esc(d.name)}</b><span>${A.deckSize(d.cards)} cards${ready ? '' : ' · not ready'}</span>
       ${i === active && ready ? '<em>In use</em>' : `<button ${ready ? '' : 'disabled'}>Use this deck</button>`}`);
     tile.onclick = () => editDeck(i);
     const use = tile.querySelector('button');
@@ -1688,41 +1714,65 @@ function deckPage(msg = '') {
 // modificarile se aplica doar cu Save; Back le lasa balta
 function editDeck(index, msg) {
   const list = A.decks(A.current()), saved = list[index] || { name: 'Deck ' + (list.length + 1), cards: [] };
-  let deck = saved.cards.filter(id => C[id]), dirty = false;
+  // in editor: id -> bucati
+  const deck = new Map(A.entries(saved.cards).filter(([id]) => C[id])), packed = () => [...deck].sort((x, y) => x[0] - y[0]).map(([id, n]) => n > 1 ? [id, n] : id);
+  let dirty = false;
   const panel = searchPanel();
   screen(`<button id="bk">Back</button><div class="builder editor"><section><div class="row"><input id="dname" maxlength="24" value="${esc(saved.name)}" placeholder="Deck name">
       <button id="save">Save</button><button id="dup">Duplicate</button><button id="clear">Clear</button><button id="rand">Random</button><button id="del">Delete</button></div>
       <div class="row"><b id="count" class="big"></b></div>
       <div class="err" id="err"></div><div class="cards" id="mine"></div></section>${panel.html}</div>`);
-  const mark = () => [...$('results').children].forEach(d => d.classList.toggle('in', deck.includes(+d.dataset.id)));
+  const mark = () => [...$('results').children].forEach(d => d.classList.toggle('in', deck.has(+d.dataset.id)));
   const show = (text = '') => {
-    $('count').textContent = `${deck.length} cards (${A.MIN_DECK}-${A.DECK_SIZE})`;
+    total();
     $('err').textContent = text;
-    $('mine').replaceChildren(...deck.slice().sort((x, y) => x - y).map(id => cardThumb(id, toggle)));
-    if (!deck.length) $('mine').innerHTML = '<p>This deck is empty. Search on the right and click a card to add it.</p>';
+    $('mine').replaceChildren(...[...deck.keys()].sort((x, y) => x - y).map(copies));
+    if (!deck.size) $('mine').innerHTML = '<p>This deck is empty. Search on the right and click a card to add it.</p>';
     mark();
   };
+  const total = () => { $('count').textContent = `${A.deckSize(packed())} cards`; };
+  // cartea din deck cu casuta de bucati dedesubt; 0 sau gol = scoasa
+  const copies = id => {
+    const d = cardThumb(id, toggle), box = document.createElement('input');
+    Object.assign(box, { className: 'qty', type: 'number', min: 1, inputMode: 'numeric', value: deck.get(id) });
+    box.onclick = e => { e.stopPropagation(); setTimeout(() => box.select()); };
+    box.oninput = () => {
+      const n = Math.min(A.MAX_COPIES, Math.floor(+box.value));
+      if (n >= 1) { deck.set(id, n); dirty = true; total(); }
+    };
+    box.onchange = () => {
+      if (+box.value === 0) { deck.delete(id); dirty = true; return show(); }
+      box.value = deck.get(id);
+    };
+    box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+    d.append(box);
+    return d;
+  };
   const toggle = id => {
-    if (deck.includes(id)) deck.splice(deck.indexOf(id), 1);
-    else if (deck.length < A.DECK_SIZE) deck.push(id);
-    else return show('The deck is full. Remove a card first.');
+    if (!deck.delete(id)) deck.set(id, 1);
     dirty = true; show();
   };
   on('bk', () => { if (!dirty || confirm('Leave without saving your changes?')) deckPage(); });
   on('del', () => { if (index < 0) return deckPage(); if (confirm(`Delete "${saved.name}"? This can't be undone.`)) { A.deleteDeck(index); deckPage(); } });
   $('dname').oninput = () => dirty = true;
   on('save', () => {
-    const at = A.saveDeck(index, $('dname').value, deck), err = A.deckError(deck, C);
+    const at = A.saveDeck(index, $('dname').value, packed()), err = A.deckError(packed(), C);
     editDeck(at, err ? "Saved, but it can't be played yet: " + err : 'Deck saved.');
   });
   // copia ia ce vezi acum pe ecran; originalul ramane cum a fost salvat
   on('dup', () => {
     if (A.decks(A.current()).length >= A.MAX_DECKS) return show('You can keep at most ' + A.MAX_DECKS + ' decks.');
-    const at = A.saveDeck(-1, ($('dname').value.trim() || saved.name).slice(0, 19) + ' copy', deck);
+    const at = A.saveDeck(-1, ($('dname').value.trim() || saved.name).slice(0, 19) + ' copy', packed());
     editDeck(at, 'Duplicated. You are now editing the copy.');
   });
-  on('rand', () => { const cards = allCards(); do deck = cards.slice().sort(() => Math.random() - .5).slice(0, A.DECK_SIZE); while (A.deckError(deck, C)); dirty = true; show(); });
-  on('clear', () => { deck = []; dirty = true; show(); });
+  // 50 de carti diferite, cate o bucata, din toate cele 4 elemente
+  on('rand', () => {
+    let pick;
+    do pick = allCards().slice().sort(() => Math.random() - .5).slice(0, 50);
+    while (!['Earth', 'Water', 'Wind', 'Fire'].every(el => pick.some(id => C[id].el === el)));
+    deck.clear(); pick.forEach(id => deck.set(id, 1)); dirty = true; show();
+  });
+  on('clear', () => { deck.clear(); dirty = true; show(); });
   panel.start(hits => {
     $('found').textContent = counted(hits.length);
     $('results').replaceChildren(...hits.map(id => cardThumb(id, toggle)));
@@ -1763,8 +1813,10 @@ function playMenu() {
   on('bk', menu);
 }
 // regulile meciului, alese inainte de Host / Computer
-const NUMBERS = [['minutes', 'Minutes per player (0 = ∞)'], ['rounds', 'Rounds (0 = ∞)'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
-  ['manaGain', 'Mana per turn (0 = ∞)'], ['manaMax', 'Maximum Mana (0 = ∞)'], ['coinGain', 'Soul Coins per turn (0 = ∞)'], ['coinMax', 'Maximum Soul Coins (0 = ∞)']];
+const NUMBERS = [['minutes', 'Minutes per player'], ['rounds', 'Rounds'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
+  ['manaGain', 'Mana per turn'], ['manaMax', 'Maximum Mana'], ['coinGain', 'Soul Coins per turn'], ['coinMax', 'Maximum Soul Coins']];
+// clic intr-o casuta cu numar = tot numarul selectat, ca ce scrii sa-l inlocuiasca (focus singur nu ajunge: mouseup deselecteaza)
+document.addEventListener('click', e => { if (e.target.matches('input[type="number"], input[inputmode="numeric"]')) setTimeout(() => e.target.select()); });
 const SWITCHES = [['sacFull', 'Sacrifice gives the card’s Soul Coins'], ['freeMana', 'Mana cards are free'], ['freeCoins', 'Soul Coin cards are free'], ['noTap', 'Creatures don’t tap'], ['multi', 'More than one creature per line']];
 function rulesMenu(label, go, back, rules, bot = label === 'Start') {
   let score = 1500;
@@ -1923,7 +1975,9 @@ function sync() {
 $('board').ondragover = e => e.preventDefault();
 $('board').ondrop = e => { e.preventDefault(); if (!busy && sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'none') { dropped = true; tryPlay({}); dropped = false; } };
 $('end').onclick = () => {
-  if (busy || T.G.winner !== null || replay) return;
+  // de pe o tura a computerului: il lasi sa o joace din nou
+  if (practice() && T.actor() === BOT && T.G.winner === null) { branch(); say(''); return after(); }
+  if (busy || T.G.winner !== null || watching()) return;
   if (T.G.pending) return doBlock();
   if (atk.length) return doAttack();
   reset(); say(''); T.endTurn(); T.G.winner === null ? nextTurn() : render();

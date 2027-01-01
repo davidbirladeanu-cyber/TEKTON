@@ -116,7 +116,10 @@ const plain = t => t.replace(/⟪(\d)⟫/g, (m, i) => G.players[i].name).replace
 // copie a starii (istoricul nu se modifica, deci ramane comun)
 const save = s => { s = s || G; return Object.assign(clone(Object.assign({}, s, { history: [] })), { history: s.history }); };
 // partidele salvate inainte de creaturile multiple (o singura creatura pe slot)
-const upgrade = s => (s.players.forEach(p => p.field.forEach(f => { if (!f.cs) { f.cs = f.c ? [f.c] : []; delete f.c; } })), s);
+const upgrade = s => (s.players.forEach(p => {
+  p.field.forEach(f => { if (!f.cs) { f.cs = f.c ? [f.c] : []; delete f.c; } });
+  if (Array.isArray(p.deck)) Object.assign(p, pack(p.deck));
+}), s);
 const restore = s => { G = upgrade(s); };
 // ruleaza o mutare de proba, fara zaruri (Erratic nimereste)
 function simulate(fn) { const r = rnd; rnd = () => 0.75; try { fn(); } finally { rnd = r; } }
@@ -125,21 +128,37 @@ function simulate(fn) { const r = rnd; rnd = () => 0.75; try { fn(); } finally {
 // own = [deck | null, deck | null]; cine nu are deck facut primeste cartile ramase de la celalalt
 function newGame(random, names, manual, own, rules) {
   rnd = random || Math.random;
-  const rest = d => range(1, 100).filter(n => !d.includes(n)).slice(0, 50);
-  // daca deckul facut are sub 50 de carti, celalalt primeste un deck standard
-  const spare = d => d.length < 50 ? shuffle([DECK_A, DECK_B])[0] : rest(d);
+  // cine nu are deck primeste un deck standard; daca al celuilalt are 50 de carti diferite, restul de 50
+  const spare = d => {
+    const ids = d.map(e => Array.isArray(e) ? e[0] : e);
+    return d.length === 50 && d.every(e => !Array.isArray(e)) ? range(1, 100).filter(n => !ids.includes(n)).slice(0, 50) : shuffle([DECK_A, DECK_B])[0];
+  };
   const decks = own && (own[0] || own[1]) ? [own[0] || spare(own[1]), own[1] || spare(own[0])] : shuffle([DECK_A, DECK_B]);
   const R_ = tidy(rules);
   G = { pending: null, manual: manual || [false, false], phase: 'start', logPh: [], cur: 0, turnNo: 0, frozenUntil: 0, winner: null, log: [], history: [], rules: tidy(rules),
     players: decks.map((d, i) => ({ name: names ? names[i] : 'Player ' + (i + 1), life: R_.life, coins: 0, mana: 0, loan: 0, turns: 0,
-      deck: shuffle(d.slice()), hand: [], dead: [], field: [0,1,2,3].map(() => ({ cs: [], s: null, es: [] })) })) };
+      ...pack(d), hand: [], dead: [], field: [0,1,2,3].map(() => ({ cs: [], s: null, es: [] })) })) };
   G.players.forEach(p => draw(p, 5));
   G.cur = rnd() < 0.5 ? 0 : 1;
   startTurn();
   if (custom()) log('Custom rules: this match does not change your score.', 'start');
   return G;
 }
-function draw(p, n) { while (n-- > 0 && p.deck.length) p.hand.push(p.deck.pop()); }
+// deckul tine cate bucati are din fiecare carte ({id: bucati}, left = total), ca sa poata avea oricat de multe
+function pack(cards) {
+  const deck = {};
+  let left = 0;
+  cards.forEach(e => { const [id, n] = Array.isArray(e) ? e : [e, 1]; deck[id] = (deck[id] || 0) + n; left += n; });
+  return { deck, left };
+}
+function takeOut(p, id) { if (!p.deck[id]) return false; if (!--p.deck[id]) delete p.deck[id]; p.left--; return true; }
+// tragi o carte la intamplare: sansa fiecareia = cate bucati mai ai din ea
+function draw(p, n) {
+  while (n-- > 0 && p.left > 0) {
+    let r = Math.floor(rnd() * p.left);
+    for (const id in p.deck) if ((r -= p.deck[id]) < 0) { takeOut(p, id); p.hand.push(+id); break; }
+  }
+}
 
 // Enchantment pe structura: doar pentru creatura de acelasi element. Pe zona goala: orice creatura, o runda.
 const enchantApplies = (slot, c) => !!c && (!slot.s || CARDS[c.id].el === CARDS[slot.s.id].el);
@@ -253,7 +272,7 @@ const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 function drawStep() {
   const p = me();
   G.phase = 'draw';
-  const drew = p.deck.length > 0, coins = p.coins, mana = p.mana;
+  const drew = p.left > 0, coins = p.coins, mana = p.mana;
   const held = p.hand.length;
   draw(p, R().draw);
   p.coins = refill(p.coins, R().coinGain, R().coinMax);
@@ -543,8 +562,8 @@ function play(hi, t, sac) {
         }
         case 'rewind': {
           const hist = G.history, back = clone(hist[hist.length - 3]), used = back.players[back.cur];
-          const i = used.hand.indexOf(id), j = used.deck.indexOf(id);
-          if (i >= 0) used.hand.splice(i, 1); else if (j >= 0) used.deck.splice(j, 1);
+          const i = used.hand.indexOf(id);
+          if (i >= 0) used.hand.splice(i, 1); else takeOut(used, id);
           used.dead.push(id);
           back.history = hist.slice(0, -2);
           back.log = ['Time went back one round.', ...G.log];
