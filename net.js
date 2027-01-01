@@ -12,7 +12,7 @@ const mk = id => relayed() ? new RelayPeer(id) : new root.Peer(id, Object.assign
 const rnd = () => Math.random().toString(36).slice(2, 10);
 const WAIT = 2500, CLAIM = 900, ALIVE = 30000; // cat asteptam un raspuns / verificarea numelui / un adversar mut
 const topics = new Map(); // canal -> { subs, joined, ref, queue }
-let ws = null, ref = 0, beat = null;
+let ws = null, ref = 0, beat = null, heard = 0;
 function raw(topic, event, payload, joinRef) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic, event, payload, ref: String(++ref), join_ref: joinRef }));
 }
@@ -22,6 +22,7 @@ function open() {
   const s = ws = new root.WebSocket(url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(key) + '&vsn=1.0.0');
   s.onopen = () => topics.forEach((t, name) => join(name));
   s.onmessage = e => {
+    heard = Date.now();
     const m = JSON.parse(e.data), name = m.topic.replace(/^realtime:/, ''), t = topics.get(name);
     if (!t) return;
     if (m.event === 'phx_reply' && m.ref === t.ref) {
@@ -47,6 +48,13 @@ function renew() {
   topics.forEach(t => { t.joined = false; });
   s.close(); open();
 }
+// telefonul adoarme pagina cand treci in alta aplicatie: la intoarcere verificam ca serverul mai raspunde
+if (root.document) root.document.addEventListener('visibilitychange', () => {
+  if (root.document.visibilityState !== 'visible' || !ws) return;
+  const asked = Date.now();
+  raw('phoenix', 'heartbeat', {});
+  setTimeout(() => { if (heard < asked) renew(); }, 4000);
+});
 function join(name) {
   const t = topics.get(name);
   t.joined = false; t.ref = String(ref + 1);
@@ -69,7 +77,10 @@ function unsubscribe(name, sub) {
 }
 function publish(name, data) {
   const t = topics.get(name);
-  if (t && t.joined) raw('realtime:' + name, 'broadcast', { type: 'broadcast', event: 'm', payload: data });
+  if (!t) return;
+  if (t.joined) raw('realtime:' + name, 'broadcast', { type: 'broadcast', event: 'm', payload: data });
+  // mutarile nu se pierd cat se reface legatura cu serverul: pleaca dupa
+  else if (data.k === 'data') t.queue.push(() => publish(name, data));
 }
 
 class Emitter {
@@ -121,12 +132,18 @@ class RelayPeer extends Emitter {
     this.id = id || 'anon-' + rnd(); this.token = rnd(); this.conns = new Set(); this.destroyed = false; this.listening = false;
     if (!id) { setTimeout(() => this.destroyed || this.emit('open'), 0); return; }
     // numele e liber? intrebam pe canal; cine il are raspunde
-    let claiming = true;
+    let claiming = true, echoed = false, hold = null;
+    const wait = () => {
+      clearTimeout(hold);
+      hold = setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.listening = true; this.emit('open'); } }, CLAIM);
+    };
     const lose = () => { claiming = false; this.drop_(); this.emit('error', { type: 'unavailable-id' }); };
     this.sub = {
       message: d => {
         if (d.k === 'who' && d.token !== this.token) {
           if (this.listening || (claiming && d.token < this.token)) publish(this.name, { k: 'taken', to: d.token });
+          // amandoi cerem numele in acelasi timp: poate celalalt nu ne-a auzit, asa ca intrebam iar
+          else if (claiming && !echoed) { echoed = true; publish(this.name, { k: 'who', token: this.token }); wait(); }
         } else if (d.k === 'taken' && d.to === this.token && claiming) lose();
         else if (d.k === 'syn' && this.listening) this.accept_(d.cid);
       },
@@ -135,7 +152,7 @@ class RelayPeer extends Emitter {
     this.name = 'tk:' + id;
     subscribe(this.name, this.sub, () => {
       publish(this.name, { k: 'who', token: this.token });
-      setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.listening = true; this.emit('open'); } }, CLAIM);
+      wait();
     });
     setTimeout(() => { if (claiming && !this.destroyed) { claiming = false; this.drop_(); renew(); this.emit('error', { type: 'network' }); } }, 8000);
   }
@@ -300,4 +317,7 @@ root.TektonNet = {
   send: m => { if (conn && conn.open) conn.send(JSON.stringify(m)); }
 };
 root.addEventListener('beforeunload', close);
+// pe iPhone nu exista beforeunload: anuntam plecarea si de aici
+root.addEventListener('pagehide', () => { close(); if (me) me.destroy(); });
+root.addEventListener('pageshow', e => { if (e.persisted) root.location.reload(); });
 })(this);

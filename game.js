@@ -119,6 +119,7 @@ function draw(p, n) { while (n-- > 0 && p.deck.length) p.hand.push(p.deck.pop())
 
 // Enchantment pe structura: doar pentru creatura de acelasi element. Pe zona goala: orice creatura, o runda.
 const enchantApplies = slot => !!slot.c && (!slot.s || CARDS[slot.c.id].el === CARDS[slot.s.id].el);
+const OPPOSITES = [['Fast', 'Slow'], ['Untired', 'Tired'], ['Awake', 'Sleepy']];
 function stats(pi, li) {
   const slot = G.players[pi].field[li], c = slot.c;
   if (!c) return null;
@@ -130,6 +131,8 @@ function stats(pi, li) {
   c.arts.forEach(id => apply(CARDS[id].fx));
   if (enchantApplies(slot)) slot.es.forEach(e => { apply(CARDS[e.id].fx); atk += e.stacks; });
   if (revoke) weak.clear();
+  // abilitatile opuse se anuleaza intre ele: cartea ramane fara niciuna
+  OPPOSITES.forEach(([s, w]) => { if (str.has(s) && weak.has(w)) { str.delete(s); weak.delete(w); } });
   const has = k => str.has(k) || weak.has(k);
   return { atk, max, hp: max - c.wounds, str: [...str], weak: [...weak], has };
 }
@@ -163,7 +166,8 @@ function enchantEffect(pi, li, id) {
 }
 function kill(pi, li, how) {
   const p = G.players[pi], c = p.field[li].c;
-  log(cref(pi, li) + (how || ' died') + '.');
+  // cartea ajunsa in Dead e din nou cea tiparita, fara modificari
+  log(ref(c.id, pi) + (how || ' died') + '.');
   p.dead.push(c.id, ...c.arts);
   p.field[li].c = null;
 }
@@ -176,7 +180,7 @@ function startTurn() {
   p.field.forEach((slot, li) => {
     if (enchantApplies(slot)) slot.es.forEach(e => {
       const fx = CARDS[e.id].fx;
-      if (fx.grow) { e.stacks++; log(ref(e.id, G.cur) + ' gives ' + cref(G.cur, li) + ' +1 Damage.'); }
+      if (fx.grow && slot.s) { e.stacks++; log(ref(e.id, G.cur) + ' gives ' + cref(G.cur, li) + ' +1 Damage.'); }
       if (fx.regen && slot.c.wounds > 0) { slot.c.wounds = Math.max(0, slot.c.wounds - fx.regen); log(ref(e.id, G.cur) + ' heals ' + cref(G.cur, li) + ' 1 Health.'); }
     });
     // untap; Tired ramane in tap inca o tura
@@ -190,6 +194,12 @@ function startTurn() {
       }
     }
     if (slot.c && stats(G.cur, li).has('Sick')) { slot.c.wounds++; log(cref(G.cur, li) + ' loses 1 health (Sick).'); }
+  });
+  // enchantment pe zona fara structura: a tinut o runda, acum dispare
+  p.field.forEach(slot => {
+    if (slot.s || !slot.es.length) return;
+    slot.es.forEach(e => { log(ref(e.id, G.cur) + ' wears off.'); p.dead.push(e.id); });
+    slot.es = [];
   });
   cleanup();
   if (!G.manual[G.cur]) return drawStep();
@@ -353,7 +363,7 @@ function check(hi, t, sac) {
   const tgt = t.lane === undefined ? null : G.players[side].field[t.lane];
   switch (need(id)) {
     case 'ownCreature': return side === G.cur && own && own.c ? null : 'Choose one of your creatures.';
-    case 'structureLane': return side === G.cur && own && !own.s && !own.es.length ? null : 'Choose one of your empty zones.';
+    case 'structureLane': return side === G.cur && own && !own.s ? null : 'Choose a zone without a structure.';
     case 'enchantLane': return side === G.cur && own ? null : 'Choose one of your zones.';
     case 'anyCreature': return side === G.cur && tgt && tgt.c ? null : 'Spells only work on your own creatures.';
     case 'line': return tgt ? null : 'Choose a line.';
@@ -383,7 +393,11 @@ function play(hi, t, sac) {
     p.mana -= c.cost;
     const slot = t.lane === undefined ? null : p.field[t.lane];
     if (c.type === 'artifact') { slot.c.arts.push(id); said(ref(id, G.cur) + ' on ' + cref(G.cur, t.lane)); effect(id, G.cur, t.lane); }
-    else if (c.type === 'structure') { slot.s = { id, wounds: 0 }; said(sref(G.cur, t.lane)); }
+    else if (c.type === 'structure') {
+      // enchantment-urile puse pe linie in tura asta raman definitiv sub structura
+      slot.s = { id, wounds: 0 }; said(sref(G.cur, t.lane));
+      if (slot.c && !enchantApplies(slot)) slot.es.forEach(e => enchantEffect(G.cur, t.lane, e.id));
+    }
     else if (c.type === 'enchantment') { slot.es.push({ id, placed: G.turnNo, stacks: c.fx.grow ? 1 : 0 }); said(ref(id, G.cur) + (slot.s ? ' on ' + sref(G.cur, t.lane) : '')); enchantEffect(G.cur, t.lane, id); }
     else {
       said(ref(id, G.cur));

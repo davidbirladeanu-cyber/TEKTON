@@ -26,7 +26,7 @@ main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat
 .num.down text{fill:#b3100c}
 .mod.ab{height:2.9%;font-size:2.8cqh;color:#0f6b1f}
 .mod.ab.l{left:16.2%}
-.mod.ab.r{right:16.2%}
+.mod.ab.r{right:16.2%;color:#b3100c}
 .bigcard{position:relative;width:calc(var(--bh) * .7166);flex:none;margin:0 auto;aspect-ratio:746/1041}
 .bigcard[hidden]{display:none}
 /* cartea marita: mouse deasupra = dreapta sus; click dreapta = pe mijloc */
@@ -503,6 +503,7 @@ function slotEl(side, li, zone) {
       info(card.id, st, wounds);
       const under = zone === 'c' ? slot.c.arts : slot.es.map(e => e.id);
       if (slot.s && zone === 's' && slot.es.length && slot.c && !T.enchantApplies(slot)) $('info').innerHTML = 'Enchantment inactive: different element.<br>' + $('info').innerHTML;
+      if (zone === 's' && !slot.s && slot.es.length) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Wears off after one round (a Structure placed this turn keeps it).';
       if (under.length && (zone === 'c' || slot.s)) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + under.map(a => C[a].name).join(', ');
     };
     // cartile atasate stau dedesubt si ies pe dreapta
@@ -802,6 +803,8 @@ function animate(was, handWas) {
         let i = gone.findIndex(it => it.id === id && it.pi === pi);
         if (i < 0) i = gone.findIndex(it => it.id === id);
         play('dead', byHand(pi) ? 0 : land);
+        // cartea mare nu ramane cu modificarile unei carti care a ajuns in Dead
+        if ($('preview').src.endsWith(src(id))) hide();
         const from = !moving || byHand(pi) ? null : i >= 0 ? rectOf(q(`[data-pos="${gone[i].pi}-${gone[i].li}-${gone[i].zone}"]`))
           : was.pl[pi].hand.includes(id) && !p.hand.includes(id) ? fromHand(pi, id) : null;
         if (i >= 0) gone.splice(i, 1);
@@ -1122,7 +1125,7 @@ function botStep() {
 }
 const screen = html => { const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
-function leave() { leaveReview(false); stopWaiting(); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
+function leave() { leaveReview(false); stopWaiting(); if (match && match.blank) match = null; setUrl(''); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
   screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="score">Scoreboard</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
@@ -1379,7 +1382,7 @@ function finishMatch(score) {
   if (!match || !T.G) return;
   // ai plecat singur: adversarul afla pe loc si nu mai asteapta
   if (online && !score && T.G.winner === null) TektonNet.send({ t: 'quit' });
-  forget();
+  forget(); setUrl('');
   const me = online ? online.me : HUMAN, mine = '⟪' + me + '⟫ plays ⟦';
   const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
   const account = A.record({ mode: match.mode, opponent: match.opponent, foe: match.foe, score, turns: T.G.turnNo, cards });
@@ -1651,8 +1654,21 @@ function hostMenu() {
   on('bk', playMenu);
 }
 function waiting(text, code) {
-  screen(`<h2>${text}</h2>${code ? `<div class="code">${code}</div><div class="row">Send this code to your friend.</div>` : ''}<div class="menu"><button id="bk">${code || text.endsWith('…') ? 'Cancel' : 'Back'}</button></div>`);
+  screen(`<h2>${text}</h2>${code ? `<div class="code">${code}</div><div class="row">Send this code to your friend, or the invite link.</div><div class="row"><button id="link">Copy invite link</button></div>` : ''}<div class="menu"><button id="bk">${code || text.endsWith('…') ? 'Cancel' : 'Back'}</button></div>`);
   on('bk', () => backTo());
+  if (code) on('link', () => {
+    const url = location.href.split('#')[0] + '#join=' + code, b = $('link');
+    const show = () => { b.outerHTML = `<input readonly value="${url}" style="width:min(520px,80vw);text-transform:none;letter-spacing:0" onfocus="this.select()">`; };
+    navigator.clipboard ? navigator.clipboard.writeText(url).then(() => b.textContent = 'Link copied', show) : show();
+  });
+}
+// adresa paginii: #match=... cat joci online (la refresh sau cu linkul revii in meci), #join=COD pentru invitatie
+const hashNow = () => { try { return top.location.hash; } catch (e) { return location.hash; } };
+const LINK = hashNow();
+function setUrl(hash) {
+  const want = hash ? '#' + hash : '';
+  if (hashNow() === want) return;
+  try { top.history.replaceState(null, '', top.location.pathname + top.location.search + want); } catch (e) {}
 }
 // gazda creeaza jocul si il trimite; dupa aceea cine e la rand trimite starea dupa fiecare mutare
 function peerHandlers(isHost, code, joined) {
@@ -1679,9 +1695,16 @@ function peerHandlers(isHost, code, joined) {
         nextTurn();
       } else if (m.t === 'resume' && online && online.waiting && m.me === 1 - online.me) {
         // v-ati regasit: castiga starea mai noua
-        if (m.seq > online.seq) { T.restore(m.state); online.seq = m.seq; }
-        const theirs = m.clock && m.clock[1 - online.me];
-        if (Number.isFinite(theirs) && theirs >= 0 && theirs <= CLOCK) clock[1 - online.me] = theirs;
+        const time = i => { const v = m.clock && m.clock[i]; if (Number.isFinite(v) && v >= 0 && v <= CLOCK) clock[i] = v; };
+        if (match.blank) {
+          if (!m.state) return;
+          const foe = foeOf(m, 'Player'), me = online.me;
+          match = { mode: m.mode === 'Host' ? 'Host' : 'Online', opponent: foe.name, foe };
+          T.restore(m.state); online.seq = m.seq; vsAI = false; colors = colorsFor(me);
+          rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; timing = true; ticked = Date.now();
+          time(me);
+        } else if (m.state && m.seq > online.seq) { T.restore(m.state); online.seq = m.seq; }
+        time(1 - online.me);
         stopWaiting(); TektonNet.matched();
         online.sent = JSON.stringify(T.save());
         $('cover').hidden = true; busy = T.G.cur !== online.me; reset(); say(''); render();
@@ -1813,11 +1836,15 @@ if (top !== self) {
 /* ---------- intoarcerea in meci: 60 de secunde dupa refresh, inchiderea paginii sau net picat ---------- */
 const BACK = 60000, KEPT = 'tektonMatch';
 const forget = () => { try { localStorage.removeItem(KEPT); } catch (e) {} };
+// ramane acelasi la refresh, asa stim ca meciul salvat e al filei acesteia
+let TAB = Math.random().toString(36).slice(2);
+try { TAB = sessionStorage.getItem('tektonTab') || TAB; sessionStorage.setItem('tektonTab', TAB); } catch (e) {}
 function keep(left) {
   if (!match || !T.G) return;
   const G = replay ? replay.last : T.G;
   if (G.winner !== null) return;
-  const data = { at: Date.now(), left, match, clock, vsAI, frames, state: T.save(G),
+  if (online && online.room) setUrl('match=' + online.room + '-' + online.me);
+  const data = { at: Date.now(), tab: TAB, left, match, clock, vsAI, frames, state: T.save(G),
     online: online && { me: online.me, room: online.room, seq: online.seq } };
   try { localStorage.setItem(KEPT, JSON.stringify(data)); }
   catch (e) {
@@ -1835,6 +1862,8 @@ function stopWaiting() {
 // legatura a picat: ne cautam in aceeasi camera (locul 0 asteapta, locul 1 intra)
 function rejoin(until = Date.now() + BACK) {
   if (!match || !online || online.waiting) return;
+  const over = () => T.G && (replay ? replay.last : T.G).winner !== null;
+  if (over()) return;
   if (!online.room) return giveUp(true);
   clearTimeout(timer); clearTimeout(autoTimer); closeZoom(); leaveReview(false); hide();
   const w = online.waiting = { reached: false };
@@ -1853,9 +1882,9 @@ function attempt() {
   const again = () => { clearTimeout(w.retry); w.retry = setTimeout(attempt, 1500); };
   const h = Object.assign(peerHandlers(false), {
     waiting: () => { w.reached = true; },
-    open: () => TektonNet.send({ t: 'resume', me: online.me, seq: online.seq, state: T.save(), clock }),
+    open: () => TektonNet.send({ t: 'resume', me: online.me, seq: online.seq, clock, mode: match.mode, profile: profile(), state: match.blank ? null : T.save() }),
     closed: () => {
-      if (!online || (replay ? replay.last : T.G).winner !== null) return;
+      if (!online || (T.G && (replay ? replay.last : T.G).winner !== null)) return;
       online.waiting === w ? again() : rejoin();
     },
     // 'network' = nu ajung eu la server; altfel adversarul e cel care lipseste
@@ -1865,6 +1894,8 @@ function attempt() {
 }
 function giveUp(won) {
   stopWaiting(); TektonNet.close();
+  // link deschis fara meciul salvat: nu e nimic de trecut ca pierdut
+  if (match && match.blank) { match = null; online = null; setUrl(''); return waiting("That match isn't available anymore."); }
   finishMatch(won ? 1 : 0);
   resultScreen(won ? 1 : 0, lastGame, menu, won ? "Your opponent didn't come back." : 'You lost the connection.');
 }
@@ -1872,14 +1903,14 @@ function giveUp(won) {
 function comeBack() {
   let d;
   try { d = JSON.parse(localStorage.getItem(KEPT)); } catch (e) {}
-  if (!d || !d.state || !d.match) return;
+  if (!d || !d.state || !d.match) return openLink();
   const away = Date.now() - d.at;
-  if (!d.left && away < 4000) return;   // meciul e deschis in alta fereastra
+  if (d.tab !== TAB && !d.left && away < 4000) return;   // meciul e deschis in alta fereastra
   forget();
   match = d.match; vsAI = d.vsAI; frames = d.frames || []; T.restore(d.state);
   const me = d.online ? d.online.me : HUMAN;
   online = d.online && { me, room: d.online.room, seq: d.online.seq, sent: JSON.stringify(T.save()), waiting: null };
-  if (away > BACK) { finishMatch(0); online = null; return; }
+  if (away > BACK) { finishMatch(0); online = null; return openLink(); }
   colors = colorsFor(me); rec = []; turnRec = null; lastGame = null; handUp = false; reset(); say('');
   clock = d.clock; timing = true; ticked = Date.now();
   $('cover').hidden = true;
@@ -1891,6 +1922,19 @@ function comeBack() {
     if (busy) timer = setTimeout(botStep, stepDelay());
   }
   keep(false);
+}
+function openLink() {
+  const join = /^#join=([A-Z0-9]{5})$/i.exec(LINK), back = /^#match=([A-Z0-9]{10})-([01])$/.exec(LINK);
+  setUrl('');
+  if (join) {
+    backTo = hostMenu; waiting('Connecting…');
+    TektonNet.join(join[1].toUpperCase(), peerHandlers(false, null, true));
+  } else if (back) {
+    // meciul nu e salvat aici: il cerem de la adversar
+    match = { blank: true }; T.restore(null);
+    online = { me: +back[2], room: back[1], seq: -1, sent: '', waiting: null };
+    rejoin();
+  }
 }
 online_();
 resend();
