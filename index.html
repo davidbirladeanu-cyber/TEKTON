@@ -10,7 +10,6 @@ main{padding-left:calc((var(--ch) - var(--cw))/2)}
 .slot img,.hand img{width:100%;height:100%;border-radius:6px;display:block}
 .slot.ok{cursor:pointer}
 .slot.can{box-shadow:0 0 0 2px var(--gold);cursor:pointer}
-.slot.sac img{filter:brightness(.4) sepia(1)}
 .slot.tapped .card{transform:rotate(90deg)}
 main{isolation:isolate}
 /* patratele de pe teren: cartea ramane la fel, patratul e desenat in spatele ei (si al cartilor de dedesubt) */
@@ -32,12 +31,11 @@ main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
 .cr img{width:100%;height:100%;border-radius:6px;display:block}
 .cr.tapped>.card,.cr.tapped>.under>.card{transform:rotate(90deg)}
 main .cr.ok>.card{box-shadow:0 0 0 2px var(--gold)}
-.cr.pick{transform:translateY(-6px)}
 main .cr.can>.card{box-shadow:0 0 0 2px var(--gold)}
 main .cr.glow>.card{box-shadow:0 0 0 2px var(--gold)}
 .cr.tapped{pointer-events:none;box-shadow:none!important}
 .cr.tapped>.card,.cr.tapped>.under>.card{pointer-events:auto}
-.cr.sac>.card img{filter:brightness(.4) sepia(1)}
+.cr.sac>.card::after{content:'';position:absolute;inset:0;border-radius:6px;background:#1a1206b3;pointer-events:none}
 .cr>.tag{position:absolute;left:28px;top:38%;transform:translateX(-50%);z-index:3;min-width:2em;padding:3px 8px;border-radius:20px;background:#000d;color:#fff;font-size:13px;text-align:center;border:2px solid var(--gold);pointer-events:none}
 .cr.foe>.tag{border-color:#ff6b6b}
 .card{position:relative;width:100%;height:100%;border-radius:6px}
@@ -548,10 +546,12 @@ function drawBlocks() {
 function tryPlayOn(li, u, x) {
   const need = T.need(T.G.players[T.G.cur].hand[sel]);
   if (need === 'lane') {
-    // clic pe creatura de pe o linie plina = o sacrifici si pui cartea noua in locul ei
+    // clic pe o creatura proprie cand nu ai destule monede (sau linia e plina) = o sacrifici
     // linia plina (o singura creatura, sau limita din reguli): sacrifici una ca sa faci loc
     const R = T.G.rules || T.DEFAULT, one = !R.multi || R.perLine > 0 && T.G.players[T.G.cur].field[li].cs.length >= R.perLine;
-    if (u && (one || sac.includes(u))) {
+    const there = T.G.players[T.G.cur].field[li].cs;
+    if (!u && one && there.length === 1 && !T.fresh(there[0].uid)) u = there[0].uid;
+    if (u && (one || sac.includes(u) || T.G.players[T.G.cur].coins + T.sacValue(sac) < T.cost(T.G.players[T.G.cur].hand[sel]))) {
       // al doilea clic pe creatura marcata pune cartea noua in locul ei
       if (one && sac.includes(u) && T.check(sel, { lane: li }, sac) === null) return tryPlay({ lane: li, x });
       if (T.fresh(u)) return say("You can't sacrifice a creature you placed this turn.");
@@ -652,7 +652,9 @@ function isTarget(side, li, zone, u) {
     return !!a && !mine && !u && T.stats(G.cur, a.li, a.c).has('Flying') && !T.blocked(a.li, li, a.c);
   }
   const id = p.hand[sel], n = T.need(id);
-  if (n === 'lane') return mine && zone === 'c' && !u && T.check(sel, { lane: li }, sac) === null;
+  // si linia plina se aprinde, daca poti pune cartea in locul unei creaturi de acolo
+  if (n === 'lane') return mine && zone === 'c' && !u && (T.check(sel, { lane: li }, sac) === null
+    || T.G.players[side].field[li].cs.some(c => !T.fresh(c.uid) && T.check(sel, { lane: li }, [...sac, c.uid]) === null));
   if (n === 'twoOwn' || n === 'tradePair') return !!u && p.mana >= T.cost(id) && u !== first
     && pairs(n).some(([a, b]) => first === null ? a === u || b === u : a === first && b === u || a === u && b === first);
   const z = { ownCreature: 'c', anyCreature: 'c', structureLane: 's', enchantLane: 's' }[n];
@@ -1181,8 +1183,11 @@ function render() {
   const hand = el('hand');
   p.hand.forEach((id, i) => {
     const c = C[id], d = el(i === sel ? 'sel' : '', `<img src="${src(id)}">`);
-    // se poate juca doar cu ce ai acum; monedele din sacrificii le faci intai, apoi cartea se deblocheaza
-    const afford = c.type === 'creature' ? p.coins >= T.cost(id) : p.mana >= T.cost(id);
+    // inchisa = nu o poti pune acum. O poti totusi selecta si alege creaturi de sacrificat; cand ajungi la pret se aprinde
+    const coins = p.coins + (i === sel ? T.sacValue(sac) : 0);
+    const afford = c.type === 'creature' ? coins >= T.cost(id) : p.mana >= T.cost(id);
+    // se poate ajunge la pret sacrificand ce ai pe masa?
+    const reach = c.type === 'creature' && p.coins + T.sacValue(p.field.flatMap(s => s.cs.map(x => x.uid).filter(u => !T.fresh(u)))) >= T.cost(id);
     if (!afford) d.classList.add('no');
     d.onmouseenter = () => info(id);
     d.onmouseleave = hide;
@@ -1205,14 +1210,14 @@ function render() {
       if (early()) return say(HINT[T.G.phase]);
       const was = sel === i; reset(); say('');
       if (T.G.phase === 'attack') { say("You can't play cards after attacking."); return render(); }
-      if (!afford) { say(c.type === 'creature' ? "Not enough Soul Coins. " + (TOUCH ? 'Hold your creature to sacrifice it.' : 'Drag a creature onto Dead to get one.') : "You can't play this card: not enough Mana."); return render(); }
+      if (!afford && !reach) { say(c.type === 'creature' ? "You can't play this card: not enough Soul Coins." : "You can't play this card: not enough Mana."); return render(); }
       if (!was) {
         sel = i;
         // pe telefon mana coboara ca sa vezi masa
         if (TOUCH && T.need(id) !== 'none') handUp = false;
         const n = T.need(id);
         if (n === 'none') say('Click the card again to play it.');
-        else if (c.type === 'creature') say('Click a line to place it.');
+        else if (c.type === 'creature') say(afford ? 'Click a line to place it.' : 'Click your creatures to sacrifice them for Soul Coins.');
         else say('Choose a target (highlighted in gold).');
       } else if (T.need(id) === 'none') { sel = i; return tryPlay({}); }
       render();
