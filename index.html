@@ -537,7 +537,7 @@ function click(side, li, zone, u, x) {
     if (mine && u) {
       if (atk.includes(u)) { atk.splice(atk.indexOf(u), 1); say(''); return render(); }
       if (!T.canAttack(u)) { say(T.blocked(li, li, T.where(u).c) ? whyBlocked(u, li) : "This creature can't attack right now."); return render(); }
-      // clasic: un clic pe creatura si ataca (Flying alege intai linia)
+      // clasic: un tap si ataca (Flying alege intai linia)
       if (!isMulti()) {
         atk = [u];
         if (!T.stats(side, li, u).has('Flying')) return doAttack(li);
@@ -575,9 +575,6 @@ function drop(side, li, zone, u, x) {
   if (sel === null) {
     if (thrown === null || G.pending) return;
     if (!mine) { if (atk.length) doAttack(li); return; }
-    // tras in patratul lui = il muti unde vrei
-    const at_ = T.where(thrown);
-    if (zone === 'c' && at_ && at_.li === li && x !== undefined) { at_.c.x = x; thrown = null; atk = []; render(); }
     return;
   }
   if (T.need(G.players[G.cur].hand[sel]) === 'none') return tryPlay({});
@@ -631,27 +628,24 @@ function underneath(d, ids, show) {
     d.append(u);
   });
 }
-// unde a picat in patrat, de la 0 (stanga) la 1 (dreapta)
-function spot(e, zoneNode) {
-  const r = zoneNode.getBoundingClientRect(), w = r.height * .7166, free = r.width - w;
-  return free > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left - w / 2) / free)) : .5;
-}
-function wire(node, side, li, zone, u, zoneNode) {
-  const x = e => zone === 'c' ? spot(e, zoneNode) : undefined;
-  node.onclick = e => { e.stopPropagation(); click(side, li, zone, u, x(e)); };
+function wire(node, side, li, zone, u) {
+  node.onclick = e => { e.stopPropagation(); click(side, li, zone, u); };
   node.ondragover = e => e.preventDefault();
-  node.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone, u, x(e)); dropped = false; };
+  node.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone, u); dropped = false; };
+}
+// mai multe pe linie: se aseaza singure in grila, micsorate cat sa se vada toate (si culcate incap in casuta lor)
+function arrange(d, i, n) {
+  const k = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / k), row = Math.floor(i / k), inRow = Math.min(k, n - row * k);
+  const cx = (i % k + .5 + (k - inRow) / 2) / k, cy = (row + .5 + (k - rows) / 2) / k;
+  d.style.left = `calc(var(--ch) * ${cx} - var(--cw) / 2)`;
+  d.style.top = `calc(var(--ch) * ${cy - .5})`;
+  d.style.scale = 1 / k;
 }
 // o creatura in patratul liniei ei
-function creatureEl(side, li, c, x, zoneNode) {
+function creatureEl(side, li, c) {
   const G = T.G, slot = G.players[side].field[li], d = el('cr'), mine = side === G.cur;
   d.dataset.pos = side + '-' + li + '-c'; d.dataset.u = c.uid;
-  // cartea in tap e culcata: incape pe latime, iar mai multe se aseaza una sub alta ca sa se vada fiecare
-  const down = slot.cs.filter(o => o.tapped), row = down.length > 1 ? down.indexOf(c) / (down.length - 1) - .5 : 0;
-  if (isMulti()) {
-    d.style.left = `calc((var(--ch) - var(--cw)) * ${c.tapped ? .5 : x})`;
-    if (c.tapped) d.style.top = `calc((var(--ch) - var(--cw)) * ${row})`;
-  }
+  if (isMulti()) arrange(d, slot.cs.indexOf(c), slot.cs.length);
   const st = T.stats(side, li, c);
   d.append(wrap(c.id, face(c.id, st, c.wounds)));
   const show = () => {
@@ -659,7 +653,8 @@ function creatureEl(side, li, c, x, zoneNode) {
     if (c.arts.length) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + c.arts.map(a => C[a].name).join(', ');
   };
   underneath(d, c.arts, show);
-  if (c.tapped) d.classList.add('tapped');
+  // cea aleasa pentru atac se vede deja in tap
+  if (c.tapped || atk.includes(c.uid) && !T.stats(side, li, c).has('Untired') && !(T.G.rules || T.DEFAULT).noTap) d.classList.add('tapped');
   const fights = mine && !busy && !G.pending && sel === null && T.canAttack(c.uid);
   if (fights) d.classList.add('can');
   if (mine && sac.includes(c.uid)) d.classList.add('sac');
@@ -682,7 +677,7 @@ function creatureEl(side, li, c, x, zoneNode) {
   d.onmouseenter = show;
   d.onmouseleave = hide;
   if (isTarget(side, li, 'c', c.uid)) d.classList.add('ok');
-  wire(d, side, li, 'c', c.uid, zoneNode);
+  wire(d, side, li, 'c', c.uid);
   return d;
 }
 function slotEl(side, li, zone) {
@@ -690,8 +685,7 @@ function slotEl(side, li, zone) {
   d.dataset.pos = side + '-' + li + '-' + zone;
   if (zone === 'c') {
     const n = slot.cs.length;
-    // fara loc ales: se imprastie egal in patrat
-    slot.cs.forEach((c, i) => d.append(creatureEl(side, li, c, Number.isFinite(c.x) ? c.x : n > 1 ? i / (n - 1) : .5, d)));
+    slot.cs.forEach(c => d.append(creatureEl(side, li, c)));
     if (!n) d.textContent = isMulti() ? 'Creatures' : 'Creature & Artifact';
   } else {
     const top = slot.es[slot.es.length - 1], card = slot.s || top;
@@ -711,7 +705,7 @@ function slotEl(side, li, zone) {
     d.onmouseleave = hide;
   }
   if (isTarget(side, li, zone, null)) d.classList.add('ok');
-  wire(d, side, li, zone, null, d);
+  wire(d, side, li, zone, null);
   return d;
 }
 const at = (node, row, col) => { node.style.gridArea = row + ' / ' + col; return node; };
@@ -822,7 +816,9 @@ function autoAttack() {
 }
 function autoStep() {
   const G = T.G;
-  if (busy || G.winner !== null || G.pending || atk.length || !$('cover').hidden) return;
+  if (busy || G.winner !== null || atk.length || !$('cover').hidden) return;
+  // cu Auto attack pornit te si aperi automat
+  if (G.pending) { if (auto.attack && !watching()) { T.block(TektonAI.blocks()); picks = []; aim = null; say(''); after(); } return; }
   if (G.phase === 'untap') { if (auto.untap) { T.untap(T.toUntap()[0]); render(); } return; }
   if (G.phase === 'draw') { if (auto.draw) { T.drawStep(); render(); } return; }
   if (hasPlay()) return;
