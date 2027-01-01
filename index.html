@@ -4,7 +4,7 @@
 :root{--rw:min(clamp(190px,17vw,340px),32vh);--prev:calc(var(--rw) / .7166);--peek:24px;--ch:min(calc((100vh - 2 * var(--peek) - 26px)/4),calc((100vw - 2 * var(--rw) - 4vw - 24px)/4.75));--cw:calc(var(--ch)*.7166);--hh:var(--ch);--hw:calc(var(--hh)*.7166);--bg:#14121a;--panel:#1f1c28;--line:#3a3547;--gold:#d9b36c;--txt:#e8e4ee}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:radial-gradient(circle at 45% 50%,#232031,var(--bg) 70%);color:var(--txt);font:14px "Segoe UI",sans-serif;height:100vh;overflow:hidden;display:grid;grid-template-columns:100vw;grid-template-rows:100vh;user-select:none}
-main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:var(--ch) var(--ch) 2px var(--ch) var(--ch);gap:6px calc(var(--ch) - var(--cw) + 6px);justify-content:center;align-content:center}
+main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:var(--ch) var(--ch) 2px var(--ch) var(--ch);gap:6px calc(var(--ch) - var(--cw) + 6px);justify-content:center;align-content:center;padding-left:calc((var(--ch) - var(--cw))/2)}
 .slot{width:var(--cw);height:var(--ch);border:1px dashed var(--line);border-radius:6px;position:relative;display:flex;align-items:center;justify-content:center;color:#5d576e;font-size:10px;text-align:center}
 .slot img,.hand img{width:100%;height:100%;border-radius:5px;display:block}
 .slot.ok{border:2px solid var(--gold);cursor:pointer;box-shadow:0 0 10px #d9b36c66}
@@ -12,6 +12,24 @@ main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat
 .slot.sac img{filter:brightness(.4) sepia(1)}
 .slot.tapped .card{transform:rotate(90deg)}
 .slot{z-index:0}
+/* creaturi: un patrat pe fiecare linie, cartile stau unde le pui */
+.slot.zone{width:var(--ch);justify-self:center;background:#ffffff05}
+.cr{position:absolute;top:0;width:var(--cw);height:var(--ch);cursor:pointer;z-index:1;isolation:isolate;border-radius:6px}
+.cr:hover{z-index:4}
+.cr img{width:100%;height:100%;border-radius:5px;display:block}
+.cr.tapped>.card,.cr.tapped>.under>.card{transform:rotate(90deg)}
+.cr.can{box-shadow:0 0 12px 2px #6fd08c}
+.cr.ok{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
+.cr.pick{box-shadow:0 0 0 3px var(--gold),0 0 18px 5px var(--gold);transform:translateY(-6px)}
+.cr.foe{box-shadow:0 0 0 3px #ff6b6b,0 0 16px 4px #ff6b6baa}
+.cr.tapped{pointer-events:none;box-shadow:none!important}
+.cr.tapped>.card,.cr.tapped>.under>.card{pointer-events:auto}
+.cr.tapped.ok>.card{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
+.cr.tapped.pick>.card{box-shadow:0 0 0 3px var(--gold),0 0 18px 5px var(--gold)}
+.cr.tapped.foe>.card{box-shadow:0 0 0 3px #ff6b6b,0 0 16px 4px #ff6b6baa}
+.cr.sac>.card img{filter:brightness(.4) sepia(1)}
+.cr>.tag{position:absolute;left:28px;top:38%;transform:translateX(-50%);z-index:3;min-width:2em;padding:3px 8px;border-radius:20px;background:#000d;color:#fff;font-size:13px;text-align:center;border:2px solid var(--gold);pointer-events:none}
+.cr.foe>.tag{border-color:#ff6b6b}
 .card{position:relative;width:100%;height:100%}
 .under{position:absolute;inset:0;z-index:-1;cursor:pointer}
 .under img{filter:brightness(.8);box-shadow:0 0 5px #000a}
@@ -74,6 +92,7 @@ main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat
 .res span{width:1.9em;height:1.9em;display:flex;align-items:center;justify-content:center}
 .heart{padding-bottom:.15em;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'><path fill='%23ff7b7b' d='M12 22C5 16 0 12 0 6.5 0 3 2.8 0 6.3 0 8.8 0 11 1.5 12 3.6 13 1.5 15.2 0 17.7 0 21.2 0 24 3 24 6.5 24 12 19 16 12 22Z'/></svg>") center/contain no-repeat}
 .res .soul{width:1.6em;height:1.6em;margin:0 .15em;border-radius:50%;background:radial-gradient(circle,#c3b87d 25%,#e8c87f)}
+.res .mana.locked{filter:brightness(.35)}
 .mana{clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%);background:radial-gradient(circle,#79c996 35%,#8793ae 75%);padding-top:.15em}
 #ctrl{display:flex;flex-direction:column;gap:.5em;width:100%;align-items:stretch}
 #ctrl button{padding:.35em .5em}
@@ -324,7 +343,10 @@ if (top === self && matchMedia('(pointer: coarse)').matches) {
 const T = Tekton, C = T.CARDS, $ = id => document.getElementById(id);
 const src = id => 'carti/' + String(id).padStart(3, '0') + '.jpg';
 const HELP = { Awake:'can attack immediately', Tired:'stays tapped for one extra turn', Slip:'50% chance to deflect each attack', Erratic:'50% chance to deal no damage', Fast:'strikes first', Slow:'strikes last', Sleepy:"can't attack for two rounds", Untired:"doesn't tap: can still defend after attacking", Blockade:"once attacked, it and its line can't be attacked again until the round after next", Sick:'loses 1 health each round', Flying:'can attack any line', Fear:'attacks only after being attacked', Sacrificed:'double damage if it dies blocking', Unyielding:"only wounds if attack > target's health", Bulk:'only wounded by attack > its health' };
-let sel = null, sac = [], first = null, atkSel = null;
+let sel = null, sac = [], first = null;
+// atk = creaturile alese sa atace; picks = { uid atacator: uid aparator }; aim = prima jumatate a unei perechi
+let atk = [], picks = {}, aim = null;
+let crWas = {};
 let vsAI = false, busy = false, timer = null;
 let frames = [], replay = null;   // cadrele partidei si reluarea ei
 const HUMAN = 0, BOT = 1;
@@ -342,6 +364,7 @@ const logHtml = t => t.replace(/⟪(\d)⟫/g, (m, i) => nameHtml(+i)).replace(/�
 const msgEl = $('msg'), endBtn = $('end');
 const STEPS = [['untap','Untap'],['draw','Draw a card'],['play','Play cards'],['attack','Attack']];
 const HINT = { untap:'Click your tapped cards to untap them.', draw:'Click your deck to draw a card.', play:'Play cards, then attack. Drag your creature onto Dead to get 1 Soul Coin.', attack:'Drag a creature onto your opponent, or press Skip to end your turn.' };
+const worded = t => T.G.rules && T.G.rules.sacFull ? t.replace('1 Soul Coin', 'its Soul Coins') : t;
 const early = () => T.G.phase === 'untap' || T.G.phase === 'draw';
 // pe telefon nu exista drag: se atinge sau se tine apasat
 if (matchMedia('(pointer: coarse)').matches) Object.assign(HINT, {
@@ -400,154 +423,247 @@ function info(id, st, wounds) {
 }
 function el(cls, html) { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; return d; }
 function say(t) { msgEl.textContent = t || ''; }
-function reset() { sel = null; sac = []; first = null; atkSel = null; }
+function reset() { sel = null; sac = []; first = null; atk = []; aim = null; }
+// cine e la calculator cand nu e randul lui de nimic
+const settle = () => { busy = online ? T.actor() !== online.me : vsAI && T.actor() === BOT; };
+const defending = () => !!T.G.pending && !busy && !replay;
 
 function tryPlay(t) {
   const err = T.play(sel, t, sac);
   if (err) say(err); else { reset(); say(''); }
   render();
 }
-function whyBlocked(from, to) {
-  const a = C[T.G.players[T.G.cur].field[from].c.id], foe = T.G.players[1 - T.G.cur].field[to], d = C[(foe.c && !foe.c.tapped ? foe.c : foe.s).id];
-  return `${a.el} can't attack ${d.el} without a ${a.el} structure on your line.`;
+function whyBlocked(u, to) {
+  const a = C[T.where(u).c.id], slot = T.G.players[T.G.cur].field[T.where(u).li], foe = T.G.players[1 - T.G.cur].field[to];
+  const up = foe.cs.filter(x => !x.tapped), d = (up.length ? up : [foe.s]).find(x => x && C[x.id].el === ({ Fire: 'Water', Water: 'Wind', Wind: 'Earth', Earth: 'Fire' })[a.el]);
+  return d && !(slot.s && C[slot.s.id].el === a.el) ? `${a.el} can't attack ${C[d.id].el} without a ${a.el} structure on your line.` : "That line can't be attacked right now (Blockade).";
 }
-function doAttack(from, to) {
-  if (T.attack(from, to)) { reset(); say(''); } else say(T.blocked(from, to) ? whyBlocked(from, to) : "That attack isn't allowed (only Flying attacks another line).");
+// dupa o mutare: cine are acum de facut ceva; calculatorul porneste singur
+function after() {
+  settle(); render();
+  if (vsAI && busy && !online && T.G.winner === null) { clearTimeout(timer); timer = setTimeout(botStep, stepDelay()); }
+}
+function doAttack(to) {
+  const line = T.where(atk[0])?.li, who = atk.slice();
+  if (T.attack(who, to === undefined ? line : to)) { reset(); say(''); return after(); }
+  const stuck = who.find(u => T.blocked(line, to, T.where(u).c));
+  say(stuck !== undefined ? whyBlocked(stuck, to) : "That attack isn't allowed (only Flying attacks another line).");
   render();
+}
+function doBlock() {
+  if (!T.block(picks)) return;
+  picks = {}; aim = null; say(''); after();
+}
+// alegi un aparator si atacatorul pe care il opreste (in orice ordine)
+function guard(side, li, u) {
+  const p = T.G.pending, mySide = 1 - T.G.cur;
+  if (li !== p.to && side === mySide || !u) return;
+  const attacker = p.uids.includes(u);
+  if (!attacker && side !== mySide) return;
+  const give = (a, d) => { Object.keys(picks).forEach(k => { if (picks[k] === d) delete picks[k]; }); picks[a] = d; aim = null; say(''); };
+  if (attacker) {
+    if (aim !== null && !p.uids.includes(aim)) give(u, aim);
+    else { aim = aim === u ? null : u; say(aim ? 'Now click your creature that blocks it.' : ''); }
+    return render();
+  }
+  if (T.where(u).c.tapped) return say("A tapped creature can't block.");
+  const held = Object.keys(picks).find(k => picks[k] === u);
+  if (aim !== null && p.uids.includes(aim)) give(aim, u);
+  else if (held) { delete picks[held]; say(''); }
+  else if (p.uids.length === 1) give(p.uids[0], u);
+  else { aim = aim === u ? null : u; say(aim ? 'Now click the attacker it should block.' : ''); }
+  render();
+}
+function tryPlayOn(li, u, x) {
+  const need = T.need(T.G.players[T.G.cur].hand[sel]);
+  if (need === 'lane') {
+    // clic pe o creatura proprie cand nu ai destule monede = o sacrifici
+    if (u && (sac.includes(u) || T.G.players[T.G.cur].coins + T.sacValue(sac) < T.cost(T.G.players[T.G.cur].hand[sel]))) {
+      if (T.fresh(u)) return say("You can't sacrifice a creature you placed this turn.");
+      sac.includes(u) ? sac.splice(sac.indexOf(u), 1) : sac.push(u);
+      if (T.check(sel, { lane: li }, sac) === null) say('Now click the line where the new creature goes.');
+      return render();
+    }
+    return tryPlay({ lane: li, x });
+  }
 }
 // pe un slot fara structura, Burrow tinteste enchantment-ul
 function zoneFor(side, li, zone) {
   const s = T.G.players[side].field[li];
   return sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'enemyCard' && zone === 's' && !s.s ? 'e' : zone;
 }
-function click(side, li, zone) {
-  if (busy) return;
-  const G = T.G, mine = side === G.cur, slot = G.players[side].field[li];
-  if (G.phase === 'untap') { if (mine && zone === 'c' && T.untap(li)) say(''); return render(); }
+// u = creatura pe care s-a dat clic (null = locul gol din patrat), x = unde in patrat
+function click(side, li, zone, u, x) {
+  if (busy || replay) return;
+  const G = T.G;
+  if (G.pending) return guard(side, li, u);
+  const mine = side === G.cur;
+  if (G.phase === 'untap') { if (mine && u && T.untap(u)) say(''); return render(); }
   if (G.phase === 'draw') { say('Draw a card from your deck first.'); return; }
   if (sel === null) {
-    if (atkSel !== null && !mine) return doAttack(atkSel, li);
-    if (mine && zone === 'c' && slot.c) {
-      if (atkSel === li) return doAttack(li, li);
-      if (!T.canAttack(li)) say(T.blocked(li, li) ? whyBlocked(li, li) : "This creature can't attack right now.");
-      else if (T.stats(side, li).has('Flying')) { atkSel = li; say('Flying: choose the line to attack.'); }
-      else return doAttack(li, li);
+    if (atk.length && !mine) return doAttack(li);
+    if (mine && u) {
+      if (atk.includes(u)) { atk.splice(atk.indexOf(u), 1); say(''); return render(); }
+      if (!T.canAttack(u)) { say(T.blocked(li, li, T.where(u).c) ? whyBlocked(u, li) : "This creature can't attack right now."); return render(); }
+      // atacul pleaca de pe o singura linie
+      if (atk.length && T.where(atk[0]).li !== li) atk = [];
+      atk.push(u);
+      say(T.stats(side, li, u).has('Flying') ? 'Flying: click the line to attack, or press Attack.' : '');
     }
     return render();
   }
   const id = G.players[G.cur].hand[sel], need = T.need(id);
   if (need === 'none') return;
-  if (need === 'emptyLane') {
-    if (!mine || zone !== 'c') return;
-    if (slot.c && T.fresh(li)) { say("You can't sacrifice a creature you placed this turn."); return; }
-    if (slot.c) { sac.includes(li) ? sac.splice(sac.indexOf(li), 1) : sac.push(li); return render(); }
-    return tryPlay({ lane: li });
-  }
+  if (need === 'lane') return mine && zone === 'c' ? tryPlayOn(li, u, x) : undefined;
   if (need === 'twoOwn') {
-    if (!mine || zone !== 'c') return;
-    if (first === null) { first = li; say('Choose the second slot.'); return render(); }
+    if (zone !== 'c') return;
+    if (first === null) { first = li; say('Choose the second line.'); return render(); }
     return tryPlay({ lane: first, lane2: li });
   }
   const zones = { ownCreature: 'c', anyCreature: 'c', structureLane: 's', enchantLane: 's' };
   if (zones[need] && zone !== zones[need]) return;
-  tryPlay({ side, lane: li, zone: zoneFor(side, li, zone) });
+  if ((need === 'ownCreature' || need === 'anyCreature') && !u) return;
+  tryPlay({ side, lane: li, zone: zoneFor(side, li, zone), u });
 }
-function drop(side, li, zone) {
-  if (busy) return;
-  const G = T.G, mine = side === G.cur, slot = G.players[side].field[li];
-  if (sel === null) { if (atkSel !== null && !mine) doAttack(atkSel, li); return; }
-  const id = G.players[G.cur].hand[sel], need = T.need(id);
-  if (need === 'none') return tryPlay({});
-  if (need === 'emptyLane' && mine && zone === 'c' && slot.c) {
-    // tras peste o creatura proprie: o sacrifica si pune cartea in locul ei
-    if (T.fresh(li)) return say("You can't sacrifice a creature you placed this turn.");
-    if (!sac.includes(li)) {
-      if (G.players[side].coins >= C[id].cost) return say('That line is taken.');
-      sac.push(li);
-    }
-    if (T.check(sel, { lane: li }, sac) === null) return tryPlay({ lane: li });
-    say('More sacrifices needed: drag the card again.'); return render();
+function drop(side, li, zone, u, x) {
+  if (busy || replay) return;
+  const G = T.G, mine = side === G.cur;
+  if (sel === null) {
+    if (thrown === null || G.pending) return;
+    if (!mine) { if (atk.length) doAttack(li); return; }
+    // tras in patratul lui = il muti unde vrei
+    const at_ = T.where(thrown);
+    if (zone === 'c' && at_ && at_.li === li && x !== undefined) { at_.c.x = x; thrown = null; atk = []; render(); }
+    return;
   }
-  click(side, li, zone);
+  if (T.need(G.players[G.cur].hand[sel]) === 'none') return tryPlay({});
+  click(side, li, zone, u, x);
 }
-function isTarget(side, li, zone) {
+function isTarget(side, li, zone, u) {
   const G = T.G, p = G.players[G.cur], mine = side === G.cur;
-  if (G.phase === 'untap') return !busy && mine && zone === 'c' && T.toUntap().includes(li);
-  if (sel === null) return atkSel !== null && !mine && zone === 'c' && (atkSel === li || T.stats(G.cur, atkSel).has('Flying')) && !T.blocked(atkSel, li);
+  if (busy || replay) return false;
+  if (G.pending) {
+    if (side === G.cur) return !!u && aim !== null && !G.pending.uids.includes(aim) && G.pending.uids.includes(u);
+    return !!u && li === G.pending.to && !T.where(u).c.tapped;
+  }
+  if (G.phase === 'untap') return !!u && T.toUntap().includes(u);
+  if (sel === null) return atk.length > 0 && !mine && !u && atk.every(a => {
+    const at_ = T.where(a);
+    return at_ && (at_.li === li || T.stats(G.cur, at_.li, at_.c).has('Flying')) && !T.blocked(at_.li, li, at_.c);
+  });
   const id = p.hand[sel], n = T.need(id);
-  if (n === 'emptyLane') return mine && zone === 'c' && !p.field[li].c && T.check(sel, { lane: li }, sac) === null;
-  if (n === 'twoOwn') return mine && zone === 'c' && p.mana >= C[id].cost && li !== first;
+  if (n === 'lane') return mine && zone === 'c' && !u && T.check(sel, { lane: li }, sac) === null;
+  if (n === 'twoOwn') return mine && zone === 'c' && !u && p.mana >= T.cost(id) && li !== first;
   const z = { ownCreature: 'c', anyCreature: 'c', structureLane: 's', enchantLane: 's' }[n];
   if (z && zone !== z) return false;
-  return n !== 'none' && T.check(sel, { side, lane: li, zone: zoneFor(side, li, zone) }, []) === null;
+  if ((n === 'ownCreature' || n === 'anyCreature') && !u) return false;
+  if (n === 'enemyCard' && zone === 'c' && !u) return false;
+  return n !== 'none' && T.check(sel, { side, lane: li, zone: zoneFor(side, li, zone), u }, []) === null;
 }
 // actualizeaza evidentierea fara sa redeseneze (ca sa nu se rupa drag-ul)
 function highlight() {
-  document.querySelectorAll('.slot').forEach(d => {
+  document.querySelectorAll('#board .slot, #board .cr').forEach(d => {
     const [side, li, zone] = d.dataset.pos.split('-');
-    d.classList.toggle('ok', isTarget(+side, +li, zone));
+    d.classList.toggle('ok', isTarget(+side, +li, zone, d.dataset.u ? +d.dataset.u : null));
   });
 }
-function slotEl(side, li, zone) {
-  const G = T.G, slot = G.players[side].field[li], d = el('slot'), mine = side === G.cur;
-  const top = slot.es[slot.es.length - 1];
-  const card = zone === 'c' ? slot.c : (slot.s || top);
-  d.dataset.pos = side + '-' + li + '-' + zone;
-  if (card) {
-    let st = null, wounds = 0;
-    if (zone === 'c') { st = T.stats(side, li); wounds = slot.c.wounds; }
-    else if (slot.s) wounds = slot.s.wounds;
-    const wrap = (id, extra) => { const w = el('card', `<img src="${src(id)}" draggable="false">`); if (extra) w.append(extra); return w; };
-    d.append(wrap(card.id, face(card.id, st, wounds)));
-    const show = () => {
-      info(card.id, st, wounds);
-      const under = zone === 'c' ? slot.c.arts : slot.es.map(e => e.id);
-      if (slot.s && zone === 's' && slot.es.length && slot.c && !T.enchantApplies(slot)) $('info').innerHTML = 'Enchantment inactive: different element.<br>' + $('info').innerHTML;
-      if (zone === 's' && !slot.s && slot.es.length) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Wears off after one round (a Structure placed this turn keeps it).';
-      if (under.length && (zone === 'c' || slot.s)) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + under.map(a => C[a].name).join(', ');
+const wrap = (id, extra) => { const w = el('card', `<img src="${src(id)}" draggable="false">`); if (extra) w.append(extra); return w; };
+// cartile atasate stau dedesubt si ies pe dreapta
+function underneath(d, ids, show) {
+  ids.forEach((id, i) => {
+    const u = el('under'), k = Math.min(i + 1, 3);
+    u.dataset.id = id;
+    u.append(wrap(id));
+    u.style.transform = `translate(${k * 13}%, ${-k * 3}%)`;
+    u.style.zIndex = -i - 1;
+    u.onmouseenter = () => info(id);
+    u.onmouseleave = show;
+    d.append(u);
+  });
+}
+// unde a picat in patrat, de la 0 (stanga) la 1 (dreapta)
+function spot(e, zoneNode) {
+  const r = zoneNode.getBoundingClientRect(), w = r.height * .7166, free = r.width - w;
+  return free > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left - w / 2) / free)) : .5;
+}
+function wire(node, side, li, zone, u, zoneNode) {
+  const x = e => zone === 'c' ? spot(e, zoneNode) : undefined;
+  node.onclick = e => { e.stopPropagation(); click(side, li, zone, u, x(e)); };
+  node.ondragover = e => e.preventDefault();
+  node.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone, u, x(e)); dropped = false; };
+}
+// o creatura in patratul liniei ei
+function creatureEl(side, li, c, x, zoneNode) {
+  const G = T.G, slot = G.players[side].field[li], d = el('cr'), mine = side === G.cur;
+  d.dataset.pos = side + '-' + li + '-c'; d.dataset.u = c.uid;
+  // cartea in tap e culcata: incape pe latime, iar mai multe se aseaza una sub alta ca sa se vada fiecare
+  const down = slot.cs.filter(o => o.tapped), row = down.length > 1 ? down.indexOf(c) / (down.length - 1) - .5 : 0;
+  d.style.left = `calc((var(--ch) - var(--cw)) * ${c.tapped ? .5 : x})`;
+  if (c.tapped) d.style.top = `calc((var(--ch) - var(--cw)) * ${row})`;
+  const st = T.stats(side, li, c);
+  d.append(wrap(c.id, face(c.id, st, c.wounds)));
+  const show = () => {
+    info(c.id, st, c.wounds);
+    if (c.arts.length) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + c.arts.map(a => C[a].name).join(', ');
+  };
+  underneath(d, c.arts, show);
+  if (c.tapped) d.classList.add('tapped');
+  const fights = mine && !busy && !G.pending && sel === null && T.canAttack(c.uid);
+  if (fights) d.classList.add('can');
+  if (mine && sac.includes(c.uid)) d.classList.add('sac');
+  const tag = text => d.append(el('tag', text));
+  if (G.pending) {
+    // atacatorii sunt rosii si numerotati; aparatorul ales poarta numarul celui pe care il opreste
+    const n = G.pending.uids.indexOf(c.uid);
+    if (n >= 0) { d.classList.add('foe'); tag('⚔ ' + (n + 1)); }
+    const blocks = Object.keys(picks).find(k => picks[k] === c.uid);
+    if (blocks) { d.classList.add('pick'); tag('🛡 ' + (G.pending.uids.indexOf(+blocks) + 1)); }
+    if (aim === c.uid) d.classList.add('pick');
+  } else if (atk.includes(c.uid)) d.classList.add('pick');
+  // o creatura proprie poate fi trasa: spre adversar ca sa atace, peste Dead ca s-o sacrifici, sau mutata in patrat
+  if (!TOUCH && mine && !busy && !G.pending && sel === null && (fights || G.phase === 'play' || G.phase === 'attack')) {
+    d.draggable = true;
+    d.ondragstart = e => {
+      thrown = c.uid;
+      if (fights && !atk.includes(c.uid)) { if (atk.length && T.where(atk[0]).li !== li) atk = []; atk.push(c.uid); }
+      e.dataTransfer.setData('text', 'a'); highlight();
+      if (T.G.phase === 'play') q(`[data-pile="dead-${side}"]`).classList.add('ok');
     };
-    // cartile atasate stau dedesubt si ies pe dreapta
-    const behind = zone === 'c' ? slot.c.arts : slot.es.map(e => e.id).slice(0, slot.s ? undefined : -1);
-    behind.forEach((id, i) => {
-      const u = el('under'), k = Math.min(i + 1, 3);
-      u.dataset.id = id;
-      u.append(wrap(id));
-      u.style.transform = `translate(${k * 13}%, ${-k * 3}%)`;
-      u.style.zIndex = -i - 1;
-      u.onmouseenter = () => info(id);
-      u.onmouseleave = show;
-      d.append(u);
-    });
-    if (zone === 'c') {
-      const fights = mine && !busy && sel === null && T.canAttack(li);
-      if (fights) d.classList.add('can');
-      // o creatura proprie poate fi trasa: spre adversar ca sa atace, peste Dead ca s-o sacrifici
-      if (!TOUCH && mine && !busy && sel === null && (fights || G.phase === 'play')) {
-        d.draggable = true;
-        d.ondragstart = e => {
-          reset(); if (fights) atkSel = li; thrown = li; e.dataTransfer.setData('text', 'a'); highlight();
-          if (T.G.phase === 'play') q(`[data-pile="dead-${side}"]`).classList.add('ok');
-        };
-        d.ondragend = () => {
-          thrown = null; q(`[data-pile="dead-${side}"]`)?.classList.remove('ok');
-          if (atkSel !== null) { atkSel = null; highlight(); }
-        };
-      }
-      if (slot.c.tapped) d.classList.add('tapped');
-      if (mine && sac.includes(li)) {
-        d.classList.add('sac');
-        const b = document.createElement('button'); b.textContent = 'Place here';
-        b.onclick = e => { e.stopPropagation(); tryPlay({ lane: li }); };
-        d.append(b);
-      }
-    }
-    d.onmouseenter = show;
-  } else d.textContent = zone === 'c' ? 'Creature & Artifact' : 'Structure & Enchantment';
-  if (isTarget(side, li, zone)) d.classList.add('ok');
+    d.ondragend = () => { q(`[data-pile="dead-${side}"]`)?.classList.remove('ok'); if (thrown !== null) { thrown = null; render(); } };
+  }
+  d.onmouseenter = show;
   d.onmouseleave = hide;
-  d.onclick = () => click(side, li, zone);
-  d.ondragover = e => e.preventDefault();
-  d.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone); dropped = false; };
+  if (isTarget(side, li, 'c', c.uid)) d.classList.add('ok');
+  wire(d, side, li, 'c', c.uid, zoneNode);
+  return d;
+}
+function slotEl(side, li, zone) {
+  const G = T.G, slot = G.players[side].field[li], d = el(zone === 'c' ? 'slot zone' : 'slot');
+  d.dataset.pos = side + '-' + li + '-' + zone;
+  if (zone === 'c') {
+    const n = slot.cs.length;
+    // fara loc ales: se imprastie egal in patrat
+    slot.cs.forEach((c, i) => d.append(creatureEl(side, li, c, Number.isFinite(c.x) ? c.x : n > 1 ? i / (n - 1) : .5, d)));
+    if (!n) d.textContent = 'Creatures';
+  } else {
+    const top = slot.es[slot.es.length - 1], card = slot.s || top;
+    if (card) {
+      const wounds = slot.s ? slot.s.wounds : 0;
+      d.append(wrap(card.id, face(card.id, null, wounds)));
+      const under = slot.es.map(e => e.id);
+      const show = () => {
+        info(card.id, null, wounds);
+        if (slot.s && slot.es.length && slot.cs.some(c => !T.enchantApplies(slot, c))) $('info').innerHTML = 'Enchantment inactive for a creature of another element.<br>' + $('info').innerHTML;
+        if (!slot.s && slot.es.length) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Wears off after one round (a Structure placed this turn keeps it).';
+        if (under.length && slot.s) $('info').innerHTML += ($('info').innerHTML && '<br>') + 'Attached: ' + under.map(a => C[a].name).join(', ');
+      };
+      underneath(d, under.slice(0, slot.s ? undefined : -1), show);
+      d.onmouseenter = show;
+    } else d.textContent = 'Structure & Enchantment';
+    d.onmouseleave = hide;
+  }
+  if (isTarget(side, li, zone, null)) d.classList.add('ok');
+  wire(d, side, li, zone, null, d);
   return d;
 }
 const at = (node, row, col) => { node.style.gridArea = row + ' / ' + col; return node; };
@@ -566,8 +682,8 @@ function deadPile(pi) {
     d.ondrop = e => {
       e.preventDefault(); e.stopPropagation();
       if (busy || thrown === null) return;
-      const li = thrown; thrown = null; reset(); dropped = true;
-      say(T.sacrifice(li) || ''); render(); dropped = false;
+      const u = thrown; thrown = null; reset(); dropped = true;
+      say(T.sacrifice(u) || ''); render(); dropped = false;
     };
   }
   if (dead.length) { const id = dead[dead.length - 1]; d.onmouseenter = () => info(id); d.onmouseleave = hide; }
@@ -582,7 +698,7 @@ function pile(label, count, pi) {
 function panel(i) {
   const p = T.G.players[i];
   return el('pl' + (i === T.G.cur ? ' act' : ''), `<b>${nameHtml(i)}</b>
-    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max 5)">${p.coins}</span><span class="mana" title="Mana (max 10)">${p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}${p.loan ? `debt: ${p.loan} turns` : ''}`);
+    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max ${(T.G.rules || T.DEFAULT).coinMax})">${p.coins}</span><span class="mana${p.loan ? ' locked' : ''}" title="${p.loan ? `Mana blocked for ${p.loan} more turns` : `Mana (max ${(T.G.rules || T.DEFAULT).manaMax})`}">${p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}`);
 }
 // jurnalul: tura cea mai noua sus, in fiecare tura actiunile grupate pe faze
 const PHASE = { start:'Start of turn', untap:'Untap', draw:'Draw', play:'Play', attack:'Attack' };
@@ -632,24 +748,20 @@ try { Object.assign(auto, JSON.parse(localStorage.getItem('tektonAuto3'))); } ca
 let autoTimer = null;
 // mai exista vreo carte care poate fi pusa? (si prin sacrificarea unei creaturi)
 function hasPlay() {
-  const p = T.G.players[T.G.cur];
-  if (TektonAI.moves().some(m => m.type === 'play')) return true;
-  return T.G.phase === 'play' && p.field.some(s => s.c) && p.hand.some(id => C[id].type === 'creature' && p.coins + T.sacValue([0,1,2,3]) >= C[id].cost);
+  return TektonAI.moves().some(m => m.type === 'play');
 }
+const ready = () => [0, 1, 2, 3].map(li => T.G.players[T.G.cur].field[li].cs.filter(c => T.canAttack(c.uid)).map(c => c.uid));
+// ataca cu toate creaturile de pe prima linie care poate
 function autoAttack() {
-  for (let li = 0; li < 4; li++) if (T.canAttack(li)) {
-    const lanes = T.stats(T.G.cur, li).has('Flying') ? [li, 0, 1, 2, 3] : [li];
-    if (lanes.some(to => T.attack(li, to))) return true;
-  }
-  return false;
+  return ready().some((uids, li) => uids.length && [li, 0, 1, 2, 3].some(to => T.attack(uids, to)));
 }
 function autoStep() {
   const G = T.G;
-  if (busy || G.winner !== null || !$('cover').hidden) return;
+  if (busy || G.winner !== null || G.pending || atk.length || !$('cover').hidden) return;
   if (G.phase === 'untap') { if (auto.untap) { T.untap(T.toUntap()[0]); render(); } return; }
-  if (G.phase === 'draw') { if (auto.draw) { T.drawStep(); openRecord(); render(); } return; }
+  if (G.phase === 'draw') { if (auto.draw) { T.drawStep(); render(); } return; }
   if (hasPlay()) return;
-  if ([0,1,2,3].some(li => T.canAttack(li))) { if (auto.attack && autoAttack()) { reset(); render(); } return; }
+  if (ready().some(x => x.length)) { if (auto.attack && autoAttack()) { reset(); after(); } return; }
   if (auto.skip) endBtn.onclick();
 }
 // animatii: compara starea de dinainte cu cea de acum si plimba cartile intre locurile lor
@@ -725,7 +837,7 @@ function snap() {
   const items = {};
   T.G.players.forEach((p, pi) => p.field.forEach((s, li) => {
     const put = (key, zone, id, more) => items[key] = Object.assign({ pi, li, zone, id }, more);
-    if (s.c) { put('c' + s.c.uid, 'c', s.c.id, { tapped: s.c.tapped, wounds: s.c.wounds }); s.c.arts.forEach((id, k) => put('a' + s.c.uid + ':' + k, 'c', id, { under: true })); }
+    s.cs.forEach(c => { put('c' + c.uid, 'c', c.id, { u: c.uid, tapped: c.tapped, wounds: c.wounds }); c.arts.forEach((id, k) => put('a' + c.uid + ':' + k, 'c', id, { u: c.uid, under: true })); });
     if (s.s) put('s' + pi + ':' + s.s.id, 's', s.s.id, { wounds: s.s.wounds });
     s.es.forEach(e => put('e' + pi + ':' + li + ':' + e.id + ':' + e.placed, 's', e.id, { under: !!s.s }));
   }));
@@ -733,7 +845,8 @@ function snap() {
 }
 const q = sel => document.querySelector('#board ' + sel);
 const handImg = i => q(`.hand > div:nth-child(${i + 1}) img`);
-const slotCard = it => () => q(`[data-pos="${it.pi}-${it.li}-${it.zone}"] > .card`);
+const spotOf = it => it.zone === 'c' ? `[data-u="${it.u}"]` : `[data-pos="${it.pi}-${it.li}-${it.zone}"]`;
+const slotCard = it => () => q(spotOf(it) + ' > .card');
 const rectOf = node => node && node.getBoundingClientRect();
 const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
 // under = locul cartii de dedesubt: zboara intai pe langa carte, apoi aluneca sub ea
@@ -743,7 +856,7 @@ function fly(from, to, content, hideTarget, delay = 0, flip = null, under = fals
   if (!from || !target) return;
   let aside = 0;
   if (under) {
-    const slot = rectOf(target.closest('.slot'));
+    const slot = rectOf(target.closest('.cr, .slot'));
     aside = slot.left + slot.width * .8 - end.left;
     end = { left: slot.left + slot.width * .8, top: slot.top, width: slot.width, height: slot.height };
   }
@@ -783,16 +896,16 @@ function animate(was, handWas) {
       if (!old) {
         play('move'); play('place', byHand(it.pi) ? 0 : land);
         const from = fromHand(it.pi, it.id);
-        const beneath = () => q(`[data-pos="${it.pi}-${it.li}-${it.zone}"] > .under[data-id="${it.id}"]`);
+        const beneath = () => q(spotOf(it) + ` > .under[data-id="${it.id}"]`);
         if (from && it.under && beneath()) fly(from, beneath, image(src(it.id))(), true, 0, null, true);
         else if (from) fly(from, target, image(src(it.id))(), true);
       } else if (!it.under && (old.pi !== it.pi || old.li !== it.li)) {
         play('move');
         const t = target();
-        if (t && moving) fly(rectOf(q(`[data-pos="${old.pi}-${old.li}-${old.zone}"]`)), target, t.cloneNode(true), true);
+        if (t && moving) fly(crWas[it.u] || rectOf(q(`[data-pos="${old.pi}-${old.li}-${old.zone}"]`)), target, t.cloneNode(true), true);
       } else if (it.tapped !== undefined && it.tapped !== old.tapped) {
         play('tap');
-        const slot = q(`[data-pos="${it.pi}-${it.li}-${it.zone}"]`);
+        const slot = q(spotOf(it));
         if (slot && moving) slot.querySelectorAll('.card').forEach(t => t.animate([{ transform: `rotate(${old.tapped ? 90 : 0}deg)` }, { transform: `rotate(${it.tapped ? 90 : 0}deg)` }], { duration: animSec * 1000, easing: 'ease-in-out' }));
       }
     });
@@ -805,7 +918,7 @@ function animate(was, handWas) {
         play('dead', byHand(pi) ? 0 : land);
         // cartea mare nu ramane cu modificarile unei carti care a ajuns in Dead
         if ($('preview').src.endsWith(src(id))) hide();
-        const from = !moving || byHand(pi) ? null : i >= 0 ? rectOf(q(`[data-pos="${gone[i].pi}-${gone[i].li}-${gone[i].zone}"]`))
+        const from = !moving || byHand(pi) ? null : i >= 0 ? (crWas[gone[i].u] || rectOf(q(`[data-pos="${gone[i].pi}-${gone[i].li}-${gone[i].zone}"]`)))
           : was.pl[pi].hand.includes(id) && !p.hand.includes(id) ? fromHand(pi, id) : null;
         if (i >= 0) gone.splice(i, 1);
         fly(from, () => q(`[data-pile="dead-${pi}"] .top`), image(src(id))(), k === all.length - 1, k * 90);
@@ -837,6 +950,10 @@ function render() {
   if (replay) busy = true;
   const G = T.G, a = view(), b = 1 - a, p = G.players[a], o = G.players[b], board = $('board');
   const was = lastSnap, handWas = [...board.querySelectorAll('.hand img')].map(rectOf);
+  crWas = {};
+  board.querySelectorAll('.cr').forEach(c => { crWas[c.dataset.u] = rectOf(c); });
+  if (!G.pending) picks = {};
+  atk = atk.filter(u => T.where(u));
   board.textContent = '';
   if (!busy) hide();
   // adversarul sus: deck si dead in stanga, datele in dreapta; jucatorul de jos invers
@@ -851,7 +968,16 @@ function render() {
   const guide = $('guide');
   const name = busy ? (online ? 'Opponent' : 'Computer') : STEPS.find(x => x[0] === G.phase)[1];
   guide.firstElementChild.textContent = name;
-  guide.lastElementChild.textContent = busy ? (online ? 'Waiting for their turn to end…' : 'Taking its turn…') : HINT[G.phase];
+  guide.lastElementChild.textContent = busy ? (online ? 'Waiting for their turn to end…' : 'Taking its turn…') : worded(HINT[G.phase]);
+  const defend = defending();
+  if (defend) {
+    guide.firstElementChild.textContent = 'Defend';
+    guide.lastElementChild.textContent = 'Click your creature, then the attacker it blocks. Press Skip to take the damage.';
+  } else if (G.pending) {
+    guide.firstElementChild.textContent = 'Attack';
+    guide.lastElementChild.textContent = 'Your opponent chooses who blocks.';
+  } else if (atk.length && !busy) guide.lastElementChild.textContent = 'Pick more creatures on this line, then press Attack or click a line on the other side.';
+  endBtn.textContent = defend ? (Object.keys(picks).length ? 'Block' : 'Skip') : atk.length ? 'Attack' : 'Skip';
   if (replay) {
     guide.firstElementChild.textContent = 'Replay';
     guide.lastElementChild.textContent = replay.live ? 'The game goes on. Your clock keeps running.' : 'Watch the game again, step by step.';
@@ -859,9 +985,9 @@ function render() {
   left.append(top, endBtn, bottom); board.append(left);
   reviewBar();
   const myDeck = pile('Deck', p.deck.length, a);
-  if (G.phase === 'draw' && !busy) {
+  if (G.phase === 'draw' && !busy && !G.pending) {
     myDeck.classList.add('ok');
-    myDeck.onclick = () => { T.drawStep(); openRecord(); say(''); render(); };
+    myDeck.onclick = () => { T.drawStep(); say(''); render(); };
   }
   board.append(at(deadPile(a), 4, 5), at(myDeck, 5, 5));
   const back = el('opphand');
@@ -870,14 +996,14 @@ function render() {
   const hand = el('hand');
   p.hand.forEach((id, i) => {
     const c = C[id], d = el(i === sel ? 'sel' : '', `<img src="${src(id)}">`);
-    const afford = c.type === 'creature' ? p.coins + T.sacValue([0,1,2,3]) >= c.cost : p.mana >= c.cost;
+    const afford = c.type === 'creature' ? p.coins + T.sacValue(p.field.flatMap(s => s.cs.map(x => x.uid))) >= T.cost(id) : p.mana >= T.cost(id);
     if (!afford) d.classList.add('no');
     d.onmouseenter = () => info(id);
     d.onmouseleave = hide;
     d.draggable = !TOUCH;
     d.firstChild.draggable = false;
     d.ondragstart = e => {
-      if (busy || early()) { if (!busy) say(HINT[T.G.phase]); return e.preventDefault(); }
+      if (busy || early() || T.G.pending) { if (!busy) say(T.G.pending ? 'Block first, or press Skip.' : HINT[T.G.phase]); return e.preventDefault(); }
       if (sel !== i) { reset(); sel = i; }
       e.dataTransfer.setData('text', 'c');
       // imaginea trasa = cartea; mana coboara ca sa nu acopere masa
@@ -886,9 +1012,10 @@ function render() {
       hand.querySelectorAll('.sel').forEach(x => x.classList.remove('sel'));
       d.classList.add('sel'); info(id); highlight();
     };
-    d.ondragend = () => hand.classList.remove('dragging');
+    d.ondragend = () => { hand.classList.remove('dragging'); if (!afford && sel === i) { reset(); render(); } };
     d.onclick = () => {
       if (busy) return;
+      if (T.G.pending) return say('Block first, or press Skip.');
       if (early()) return say(HINT[T.G.phase]);
       const was = sel === i; reset(); say('');
       if (T.G.phase === 'attack') { say("You can't play cards after attacking."); return render(); }
@@ -899,7 +1026,7 @@ function render() {
         if (TOUCH && T.need(id) !== 'none') handUp = false;
         const n = T.need(id);
         if (n === 'none') say('Click the card again to play it.');
-        else if (c.type === 'creature') say('Choose a slot. Click your creatures to sacrifice them.');
+        else if (c.type === 'creature') say('Click a line to place it. Not enough Soul Coins? Click creatures to sacrifice them first.');
         else say('Choose a target (highlighted in gold).');
       } else if (T.need(id) === 'none') { sel = i; return tryPlay({}); }
       render();
@@ -916,7 +1043,7 @@ function render() {
   if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
   if (frame !== frames[frames.length - 1]) frames.push(frame);
-  if (G.winner !== null) { closeRecord(); endScreen(); }
+  if (G.winner !== null) endScreen();
   else if (!busy) autoTimer = setTimeout(autoStep, stepDelay());
   if (online) sync();
 }
@@ -925,54 +1052,11 @@ function cover(title, label, fn) {
   c.innerHTML = `<h1>TEKTON</h1><img src="back.jpg"><h2>${title}</h2><button>${label}</button>`;
   c.querySelector('button').onclick = () => { c.hidden = true; fn(); };
 }
-// cate o inregistrare pentru fiecare tura a unui om, de la tragerea cartii pana la final
 let rec = [], turnRec = null;
-function openRecord() {
-  const before = T.save(); before.history = before.history.slice();
-  turnRec = { turn: before.turnNo, pi: before.cur, name: before.players[before.cur].name, before, logLen: before.log.length };
-}
-function closeRecord() {
-  if (!turnRec) return;
-  const G = T.G, r = turnRec, p = G.players[r.pi];
-  turnRec = null;
-  r.did = G.log.slice(0, Math.max(0, G.log.length - r.logLen)).reverse().map(T.plain);
-  r.score = TektonAI.score(r.pi);
-  r.won = G.winner === r.pi;
-  r.idle = G.cur === r.pi ? [0,1,2,3].filter(li => T.canAttack(li)).map(li => C[p.field[li].c.id].name) : [];
-  r.unplayed = p.hand.filter(id => C[id].type === 'creature' && C[id].cost <= p.coins && p.field.some(s => !s.c)).map(id => C[id].name);
-  rec.push(r);
-}
-// joaca tura din nou cum ar fi jucat-o calculatorul si compara rezultatul
-function analyze() {
-  const live = T.G;
-  const out = rec.map(r => {
-    T.restore(T.save(r.before));
-    let move = true;
-    for (let n = 0; n < 30 && move && T.G.winner === null; n++) T.simulate(() => { move = TektonAI.step(); });
-    const best = T.G.log.slice(0, Math.max(0, T.G.log.length - r.logLen)).reverse().map(T.plain);
-    const diff = TektonAI.score(r.pi) - r.score, lethal = !r.won && T.G.winner === r.pi;
-    const grade = r.won ? 'good' : lethal || diff > 6 ? 'bad' : diff > 2 ? 'mid2' : 'good';
-    return Object.assign({}, r, { best, lethal, grade });
-  });
-  T.restore(live);
-  return out;
-}
-const TITLE = { good: 'Good turn', mid2: 'Could be better', bad: 'Big mistake' };
-function reportHtml() {
-  const list = analyze(), count = g => list.filter(r => r.grade === g).length;
-  const lines = a => a.length ? a.join('<br>') : 'nothing';
-  return `<section><h3>Game analysis</h3>Good turns: ${count('good')} · could be better: ${count('mid2')} · big mistakes: ${count('bad')}<br>
-    <small>This compares you with what the computer would have done in the same position, with normal luck on Slip and Erratic. It doesn't look several turns ahead, so treat it as a suggestion.</small></section>` +
-    list.map(r => `<section class="${r.grade}"><h3>Turn ${r.turn} · ${r.name} · ${r.lethal ? 'You could have won here!' : TITLE[r.grade]}</h3>
-      <b>What you did:</b><br>${lines(r.did)}
-      ${r.grade !== 'good' ? `<br><b>Better was:</b><br>${lines(r.best)}` : ''}
-      ${r.idle.length ? `<br>Could have attacked but didn't: ${r.idle.join(', ')}.` : ''}
-      ${r.unplayed.length ? `<br>Left in hand although you could play them: ${r.unplayed.join(', ')}.` : ''}</section>`).join('');
-}
 /* ---------- ceasul: 25 de minute de fiecare ---------- */
-const CLOCK = 25 * 60 * 1000;
-let clock = [CLOCK, CLOCK], timing = false, ticked = 0;
-const startClock = () => { clock = [CLOCK, CLOCK]; timing = true; ticked = Date.now(); };
+const limit = () => ((T.G && T.G.rules) || T.DEFAULT).minutes * 60000;
+let clock = [limit(), limit()], timing = false, ticked = 0;
+const startClock = () => { clock = [limit(), limit()]; timing = true; ticked = Date.now(); };
 const mmss = ms => { const t = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 function paintClock() {
   document.querySelectorAll('[data-clock]').forEach(d => {
@@ -986,15 +1070,15 @@ setInterval(() => {
   // contra calculatorului ceasul sta cat esti in pauza; online merge oricum
   if (!timing || !G || G.winner !== null || (!online && !$('cover').hidden)) return;
   // cat astepti adversarul, ceasul tau sta; al lui merge
-  if (online && online.waiting && G.cur === online.me) return;
-  const pi = G.cur;
+  const pi = G.pending ? 1 - G.cur : G.cur;
+  if (online && online.waiting && pi === online.me) return;
   clock[pi] = Math.max(0, clock[pi] - passed);
   paintClock();
   // online fiecare isi declara singur timpul expirat
   if (!clock[pi] && (!online || pi === online.me && !online.waiting)) {
     clearTimeout(timer); closeZoom(); leaveReview(false);
     $('cover').hidden = true;
-    T.G.winner = 1 - pi; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
+    T.G.winner = 1 - pi; T.G.pending = null; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
     busy = false; render();
   }
 }, 250);
@@ -1022,7 +1106,7 @@ function look(dir, by) {
 function leaveReview(show = true) {
   if (!replay || !replay.live) return;
   T.restore(replay.last); replay = null; lastSnap = null; dropFlights(); reset(); say('');
-  busy = online ? T.G.cur !== online.me : vsAI && T.G.cur === BOT;
+  settle();
   if (!show) return;
   render();
   if (busy && !online) timer = setTimeout(botStep, stepDelay());
@@ -1095,7 +1179,7 @@ async function openGame(h) {
   resultScreen(h.score, game, () => page('history'), `${h.mode} vs ${esc(h.opponent)} · ${h.turns} turns${game ? '' : ' · the replay of this game was not kept'}`);
 }
 function endScreen() {
-  const score = T.G.winner === (online ? online.me : HUMAN) ? 1 : 0;
+  const score = T.G.winner === -1 ? 0.5 : T.G.winner === (online ? online.me : HUMAN) ? 1 : 0;
   finishMatch(score);
   resultScreen(score, lastGame, menu);
 }
@@ -1104,24 +1188,26 @@ function pass() {
   $('board').textContent = ''; hide();
   cover(T.G.players[T.G.cur].name + "'s turn", "I'm ready", render);
 }
-function start(ai) {
+function start(ai, rules, level = 3000) {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); vsAI = ai; dropFlights(); colors = colorsFor(0); busy = false;
-  T.newGame(null, ai ? [myName() || 'Player', 'Computer'] : null, [true, !ai], ai ? [myDeck_(), null] : null); match = ai ? { mode: 'Computer', opponent: 'Computer' } : null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); startClock(); nextTurn();
+  T.newGame(null, ai ? [myName() || 'Player', `Computer (${level})`] : null, [true, !ai], ai ? [myDeck_(), null] : null, rules); match = ai ? { mode: 'Computer', opponent: 'Computer', level } : null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; reset(); say(''); startClock(); nextTurn();
 }
 function nextTurn() {
-  if (online) { busy = T.G.cur !== online.me; say(''); return render(); }
+  if (online) { settle(); say(''); return render(); }
   if (!vsAI) return pass();
-  busy = T.G.cur === BOT;
   say('');
-  render();
-  if (busy) timer = setTimeout(botStep, stepDelay());
+  after();
 }
+// calculatorul: ataca / pune carti in tura lui si alege cine apara cand ataci tu
 function botStep() {
+  TektonAI.setLevel(match?.level ?? 3000);
+  if (T.G.winner !== null) { busy = false; return render(); }
+  if (T.G.pending) { TektonAI.defend(); return after(); }
   const move = TektonAI.step();
   if (move && move.type === 'play') info(move.id);
   if (T.G.winner !== null) { busy = false; return render(); }
-  if (move) { render(); timer = setTimeout(botStep, stepDelay()); }
-  else { T.endTurn(); nextTurn(); }
+  if (move) return after();
+  T.endTurn(); nextTurn();
 }
 const screen = html => { const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
@@ -1632,8 +1718,46 @@ function playMenu() {
   screen('<div class="menu"><button id="net">Online</button><button id="hst">Host</button><button id="bot">Computer</button><button id="bk">Back</button></div>');
   on('net', searchPlayer);
   on('hst', hostMenu);
-  on('bot', () => { $('cover').hidden = true; start(true); });
+  on('bot', () => rulesMenu('Start', (r, level) => { $('cover').hidden = true; start(true, r, level); }, playMenu));
   on('bk', menu);
+}
+// regulile meciului, alese inainte de Host / Computer
+const NUMBERS = [['minutes', 'Minutes per player'], ['rounds', 'Rounds (0 = no limit)'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
+  ['manaGain', 'Mana per turn'], ['manaMax', 'Maximum Mana'], ['coinGain', 'Soul Coins per turn'], ['coinMax', 'Maximum Soul Coins']];
+const SWITCHES = [['sacFull', 'Sacrifice gives the card’s Soul Coins'], ['freeMana', 'Mana cards are free'], ['freeCoins', 'Soul Coin cards are free'], ['noTap', 'Creatures don’t tap']];
+function rulesMenu(label, go, back, rules, bot = label === 'Start') {
+  let score = 1500;
+  try { const v = parseInt(localStorage.getItem('tektonBot'), 10); if (v >= 0 && v <= 3000) score = v; } catch (e) {}
+  if (!rules) {
+    try { rules = JSON.parse(localStorage.getItem('tektonRules')); } catch (e) {}
+    rules = T.tidy(rules);
+  }
+  screen(`<div class="page"><div class="box"><h2>Match rules</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px;text-align:left">
+    ${NUMBERS.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<input id="r-${k}" type="number" inputmode="numeric" value="${rules[k]}" style="width:80px"></label>`).join('')}
+    ${bot ? `<label class="field" style="justify-content:space-between">Computer score (0-3000)<input id="r-bot" type="number" inputmode="numeric" value="${score}" style="width:80px"></label>` : ''}
+    ${SWITCHES.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<button id="r-${k}" style="min-width:80px">${rules[k] ? 'On' : 'Off'}</button></label>`).join('')}</div>
+    <p style="margin-top:10px">With changed rules the match doesn’t change your score.</p>
+    <div class="row" style="margin-top:12px"><button id="r-go">${label}</button><button id="r-def">Default</button></div></div></div><button id="bk">Back</button>`);
+  // ce e in casute, adus intre limite
+  const read = () => {
+    const now = Object.assign({}, rules);
+    NUMBERS.forEach(([k]) => { const v = parseInt($('r-' + k).value, 10); if (Number.isFinite(v)) now[k] = v; });
+    return T.tidy(now);
+  };
+  const save = r => { try { localStorage.setItem('tektonRules', JSON.stringify(r)); } catch (e) {} return r; };
+  NUMBERS.forEach(([k]) => { $('r-' + k).onfocus = e => e.target.select(); $('r-' + k).onchange = () => { rules = save(read()); $('r-' + k).value = rules[k]; }; });
+  SWITCHES.forEach(([k]) => on('r-' + k, () => { rules = read(); rules[k] = !rules[k]; save(rules); $('r-' + k).textContent = rules[k] ? 'On' : 'Off'; }));
+  const botScore = () => {
+    if (!bot) return undefined;
+    const v = parseInt($('r-bot').value, 10);
+    score = Number.isFinite(v) ? Math.max(0, Math.min(3000, v)) : score;
+    try { localStorage.setItem('tektonBot', score); } catch (e) {}
+    return score;
+  };
+  if (bot) { $('r-bot').onfocus = e => e.target.select(); $('r-bot').onchange = () => { $('r-bot').value = botScore(); }; }
+  on('r-go', () => go(save(read()), botScore()));
+  on('r-def', () => { botScore(); rulesMenu(label, go, back, save(T.tidy()), bot); });
+  on('bk', back);
 }
 const NO_PEER = 'Online play needs the file peerjs.min.js next to the game.';
 let backTo = playMenu;
@@ -1649,7 +1773,7 @@ function hostMenu() {
   leave(); backTo = playMenu;
   if (!window.Peer) return waiting(NO_PEER);
   screen('<div class="menu"><button id="new">Create game</button><div class="row"><input id="code" maxlength="5" placeholder="CODE"><button id="jn">Join</button></div><button id="bk">Back</button></div>');
-  on('new', () => { backTo = hostMenu; const code = TektonNet.code(); waiting('Connecting…'); TektonNet.host(code, peerHandlers(true, code)); });
+  on('new', () => rulesMenu('Create game', r => { backTo = hostMenu; const code = TektonNet.code(); waiting('Connecting…'); TektonNet.host(code, peerHandlers(true, code, false, r)); }, hostMenu));
   on('jn', () => { const code = $('code').value; if (code.trim().length !== 5) return $('code').focus(); backTo = hostMenu; waiting('Connecting…'); TektonNet.join(code, peerHandlers(false, null, true)); });
   on('bk', playMenu);
 }
@@ -1671,7 +1795,7 @@ function setUrl(hash) {
   try { top.history.replaceState(null, '', top.location.pathname + top.location.search + want); } catch (e) {}
 }
 // gazda creeaza jocul si il trimite; dupa aceea cine e la rand trimite starea dupa fiecare mutare
-function peerHandlers(isHost, code, joined) {
+function peerHandlers(isHost, code, joined, rules) {
   const h = {
     waiting: () => waiting(code ? 'Waiting for your friend…' : 'Looking for a player…', code),
     open: () => { if (!isHost) TektonNet.send({ t: 'hello', profile: profile() }); },
@@ -1682,8 +1806,9 @@ function peerHandlers(isHost, code, joined) {
         const names = [myName() || 'Player 1', foe.name];
         if (names[0] === names[1]) names[1] += ' (2)';
         online.room = TektonNet.code() + TektonNet.code();   // unde va regasiti daca pica legatura
-        T.newGame(null, names, [true, true], [myDeck_(), foe.deck]);
-        match = { mode: code ? 'Host' : 'Online', opponent: foe.name, foe };
+        T.newGame(null, names, [true, true], [myDeck_(), foe.deck], rules);
+        startClock();
+        match = { mode: T.custom() ? 'Custom' : code ? 'Host' : 'Online', opponent: foe.name, foe };
         TektonNet.send({ t: 'start', state: T.save(), profile: profile(), room: online.room });
         nextTurn();
       } else if (m.t === 'start' && !isHost && !online) {
@@ -1691,15 +1816,16 @@ function peerHandlers(isHost, code, joined) {
         if (/^[A-Z0-9]{10}$/.test(m.room)) online.room = m.room;
         T.restore(m.state); online.sent = JSON.stringify(T.save());
         const foe = foeOf(m, 'Player 1');
-        match = { mode: joined ? 'Host' : 'Online', opponent: foe.name, foe };
+        startClock();
+        match = { mode: T.custom() ? 'Custom' : joined ? 'Host' : 'Online', opponent: foe.name, foe };
         nextTurn();
       } else if (m.t === 'resume' && online && online.waiting && m.me === 1 - online.me) {
         // v-ati regasit: castiga starea mai noua
-        const time = i => { const v = m.clock && m.clock[i]; if (Number.isFinite(v) && v >= 0 && v <= CLOCK) clock[i] = v; };
+        const time = i => { const v = m.clock && m.clock[i]; if (Number.isFinite(v) && v >= 0 && v <= limit()) clock[i] = v; };
         if (match.blank) {
           if (!m.state) return;
           const foe = foeOf(m, 'Player'), me = online.me;
-          match = { mode: m.mode === 'Host' ? 'Host' : 'Online', opponent: foe.name, foe };
+          match = { mode: ['Host', 'Custom'].includes(m.mode) ? m.mode : 'Online', opponent: foe.name, foe };
           T.restore(m.state); online.seq = m.seq; vsAI = false; colors = colorsFor(me);
           rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; timing = true; ticked = Date.now();
           time(me);
@@ -1707,7 +1833,7 @@ function peerHandlers(isHost, code, joined) {
         time(1 - online.me);
         stopWaiting(); TektonNet.matched();
         online.sent = JSON.stringify(T.save());
-        $('cover').hidden = true; busy = T.G.cur !== online.me; reset(); say(''); render();
+        $('cover').hidden = true; settle(); reset(); say(''); render();
       } else if (m.t === 'quit' && online) {
         if ((replay ? replay.last : T.G).winner !== null) return;
         clearTimeout(autoTimer); stopWaiting();
@@ -1715,10 +1841,11 @@ function peerHandlers(isHost, code, joined) {
         resultScreen(1, lastGame, menu, 'Your opponent left the game.');
       } else if (m.t === 'state' && online) {
         const live = replay ? replay.last : T.G;
-        if (live.cur === online.me || live.winner !== null) return;
+        // primesc: mutarile adversarului, si raspunsul lui cand atac eu
+        if (live.winner !== null || (live.cur === online.me && !live.pending)) return;
         if (Number.isFinite(m.seq)) online.seq = m.seq;
         const theirs = m.clock && m.clock[1 - online.me];
-        if (Number.isFinite(theirs) && theirs >= 0 && theirs <= CLOCK) clock[1 - online.me] = theirs;
+        if (Number.isFinite(theirs) && theirs >= 0 && theirs <= limit()) clock[1 - online.me] = theirs;
         if (replay && m.state.winner === null) {
           // ramai unde te uiti; partida se actualizeaza dedesubt
           T.restore(m.state); online.sent = JSON.stringify(T.save());
@@ -1728,7 +1855,7 @@ function peerHandlers(isHost, code, joined) {
         }
         leaveReview(false);
         T.restore(m.state); online.sent = JSON.stringify(T.save());
-        busy = T.G.cur !== online.me; reset(); say(''); render();
+        settle(); reset(); say(''); render();
       }
     },
     closed: () => {
@@ -1755,9 +1882,10 @@ function sync() {
 $('board').ondragover = e => e.preventDefault();
 $('board').ondrop = e => { e.preventDefault(); if (!busy && sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'none') { dropped = true; tryPlay({}); dropped = false; } };
 $('end').onclick = () => {
-  if (busy || T.G.winner !== null) return;
-  reset(); say('');
-  closeRecord(); T.endTurn(); T.G.winner === null ? nextTurn() : render();
+  if (busy || T.G.winner !== null || replay) return;
+  if (T.G.pending) return doBlock();
+  if (atk.length) return doAttack();
+  reset(); say(''); T.endTurn(); T.G.winner === null ? nextTurn() : render();
 };
 // mana iese cand mouse-ul ajunge jos, oriunde pe latime
 document.addEventListener('mousemove', e => {
@@ -1806,12 +1934,12 @@ if (TOUCH) {
 }
 // fara drag and drop: sacrificiul voluntar e un buton pe cartea tinuta apasat
 function offerSacrifice(target) {
-  const slot = target.closest('.slot');
-  if (!slot || busy || $('zoom').hidden || !T.G || T.G.phase !== 'play') return;
-  const [side, li, zone] = slot.dataset.pos.split('-');
-  if (+side !== T.G.cur || zone !== 'c' || !T.G.players[side].field[li].c || T.fresh(+li)) return;
-  const b = el(''); b.innerHTML = '<button id="zsac">Sacrifice for 1 Soul Coin</button>';
-  b.onclick = e => { e.stopPropagation(); closeZoom(); reset(); say(T.sacrifice(+li) || ''); render(); };
+  const card = target.closest('.cr');
+  if (!card || busy || $('zoom').hidden || !T.G || T.G.phase !== 'play' || T.G.pending) return;
+  const u = +card.dataset.u, at_ = T.where(u);
+  if (!at_ || at_.pi !== T.G.cur || T.fresh(u)) return;
+  const b = el(''); b.innerHTML = `<button id="zsac">${worded('Sacrifice for 1 Soul Coin')}</button>`;
+  b.onclick = e => { e.stopPropagation(); closeZoom(); reset(); say(T.sacrifice(u) || ''); render(); };
   $('zoom').append(b);
 }
 // butonul Back din timpul meciului face ce face Escape
@@ -1916,9 +2044,9 @@ function comeBack() {
   $('cover').hidden = true;
   if (online) {
     if (T.G.cur === me) clock[me] = Math.max(1000, clock[me] - away);
-    busy = T.G.cur !== me; render(); rejoin(d.at + BACK);
+    settle(); render(); rejoin(d.at + BACK);
   } else {
-    busy = T.G.cur === BOT; render();
+    settle(); render();
     if (busy) timer = setTimeout(botStep, stepDelay());
   }
   keep(false);

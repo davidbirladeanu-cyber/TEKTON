@@ -12,77 +12,126 @@ function score(pi) {
     let v = p.hand.length * 0.8 + p.coins * 0.6 + p.mana * 0.4 - p.loan * 0.5;
     v += p.life * 2 + (p.life < 8 ? (p.life - 8) * 1.5 : 0);
     LANES.forEach(l => {
-      const s = p.field[l], st = T.stats(i, l);
-      if (st) v += 2 + st.atk * 1.5 + st.hp + st.str.length * 1.2 - st.weak.length * 1.2;
+      const s = p.field[l];
+      s.cs.forEach(c => { const st = T.stats(i, l, c); v += 2 + st.atk * 1.5 + st.hp + st.str.length * 1.2 - st.weak.length * 1.2; });
       if (s.s) v += 0.4 * (C[s.s.id].hp - s.s.wounds) + 0.5;
-      if (st && T.enchantApplies(s)) s.es.forEach(e => { if (C[e.id].fx.regen || C[e.id].fx.grow) v += 2; });
-      // line descoperit in fata unei creaturi adverse
-      const foe = T.stats(1 - i, l);
-      if (foe && (!st || s.c.tapped)) v -= foe.atk * (s.s ? 0.25 : 0.7);
+      if (s.cs.some(c => T.enchantApplies(s, c))) s.es.forEach(e => { if (C[e.id].fx.regen || C[e.id].fx.grow) v += 2; });
+      // cati adversari raman fara cineva care sa le stea in fata
+      const guards = s.cs.filter(c => !c.tapped).length;
+      G.players[1 - i].field[l].cs.map(c => T.stats(1 - i, l, c).atk).sort((x, y) => y - x).slice(guards).forEach(atk => v -= atk * (s.s ? 0.25 : 0.7));
     });
     return v;
   };
   let v = side(pi) - 1.25 * side(1 - pi);
-  if (G.frozenUntil > G.turnNo) LANES.forEach(l => { const f = T.stats(1 - pi, l); if (f && !f.has('Untired')) v += f.atk * 0.8; });
-  if (G.frozenUntil >= G.turnNo) LANES.forEach(l => { if (G.cur === pi && G.players[pi].field[l].c && G.players[pi].field[l].c.lastAtk !== G.players[pi].turns) v -= 0.5; });
+  if (G.frozenUntil > G.turnNo) LANES.forEach(l => G.players[1 - pi].field[l].cs.forEach(c => { const f = T.stats(1 - pi, l, c); if (!f.has('Untired')) v += f.atk * 0.8; }));
+  if (G.frozenUntil >= G.turnNo && G.cur === pi) LANES.forEach(l => G.players[pi].field[l].cs.forEach(c => { if (c.lastAtk !== G.players[pi].turns) v -= 0.5; }));
   return v;
 }
 
 function moves() {
   const G = T.G, me = G.cur, p = G.players[me], list = [];
+  if (G.pending) return list;
   LANES.forEach(l => {
-    if (!T.canAttack(l)) return;
-    const fly = T.stats(me, l).has('Flying');
-    LANES.forEach(to => { if (to === l || fly) list.push({ type: 'attack', lane: l, to }); });
+    const ready = p.field[l].cs.filter(c => T.canAttack(c.uid));
+    if (!ready.length) return;
+    const groups = ready.map(c => [c]);
+    if (ready.length > 1) groups.unshift(ready);
+    groups.forEach(g => {
+      const fly = g.every(c => T.stats(me, l, c).has('Flying'));
+      LANES.forEach(to => { if ((to === l || fly) && g.every(c => !T.blocked(l, to, c))) list.push({ type: 'attack', uids: g.map(c => c.uid), to }); });
+    });
   });
+  const creatures = i => LANES.flatMap(l => G.players[i].field[l].cs.map(c => ({ side: i, lane: l, zone: 'c', u: c.uid })));
   p.hand.forEach((id, hi) => {
     const need = T.need(id), add = (t, sac) => { if (!T.check(hi, t, sac)) list.push({ type: 'play', hi, id, t, sac: sac || [] }); };
     if (need === 'none') add({});
-    else if (need === 'emptyLane') {
-      const mine = LANES.filter(l => p.field[l].c);
-      for (let m = 0; m < 1 << mine.length; m++) {
-        const sac = mine.filter((_, i) => m >> i & 1);
-        // nu sacrifica daca are deja destui Soul Coins
-        if (sac.length && p.coins >= C[id].cost) continue;
-        LANES.forEach(lane => add({ lane }, sac));
+    else if (need === 'lane') {
+      // sacrifica doar cat trebuie, incepand cu cele mai slabe creaturi
+      const sac = [];
+      if (p.coins < T.cost(id)) for (const c of p.field.flatMap(s => s.cs).filter(c => !T.fresh(c.uid)).sort((x, y) => C[x.id].cost - C[y.id].cost)) {
+        if (p.coins + T.sacValue(sac) >= T.cost(id)) break;
+        sac.push(c.uid);
       }
+      LANES.forEach(lane => add({ lane }, sac));
     } else if (need === 'twoOwn') LANES.forEach(a => LANES.forEach(b => { if (a < b) add({ lane: a, lane2: b }); }));
-    else [0, 1].forEach(side => LANES.forEach(lane => (need === 'enemyCard' ? ['c', 's', 'e'] : ['c']).forEach(zone => add({ side, lane, zone }))));
+    else if (need === 'ownCreature' || need === 'anyCreature') creatures(me).forEach(t => add(t));
+    else if (need === 'enemyCard') { creatures(1 - me).forEach(t => add(t)); LANES.forEach(lane => ['s', 'e'].forEach(zone => add({ side: 1 - me, lane, zone }))); }
+    else LANES.forEach(lane => add({ side: me, lane }));
   });
   return list;
 }
 
+// cine pe cine apara, din punctul de vedere al celui atacat: adauga pe rand perechea care ajuta cel mai mult
+function blocks() {
+  const G = T.G;
+  if (!G.pending) return {};
+  const def = 1 - G.cur, { to, uids } = G.pending, start = T.save();
+  const guards = G.players[def].field[to].cs.filter(c => !c.tapped).map(c => c.uid);
+  const worth = b => { T.restore(T.save(start)); T.simulate(() => T.block(b)); const v = score(def); T.restore(start); return v; };
+  const chosen = {};
+  let best = worth(chosen);
+  for (;;) {
+    let next = null;
+    uids.forEach(a => guards.forEach(d => {
+      if (chosen[a] || Object.values(chosen).includes(d)) return;
+      const v = worth(Object.assign({}, chosen, { [a]: d }));
+      if (v > best + 0.05) { best = v; next = [a, d]; }
+    }));
+    if (!next) return chosen;
+    chosen[next[0]] = next[1];
+  }
+}
+// scorul calculatorului (0-3000): cu cat e mai mic, cu atat muta mai des la intamplare. 3000 = cel mai bine
+let level = 3000;
+const careless = () => Math.random() < Math.pow(Math.max(0, 3000 - level) / 3000, 1.3);
+// calculatorul apara un atac
+function defend() {
+  const G = T.G;
+  if (!G.pending) return;
+  let chosen = blocks();
+  if (careless()) {
+    chosen = {};
+    const free = G.players[1 - G.cur].field[G.pending.to].cs.filter(c => !c.tapped).map(c => c.uid);
+    G.pending.uids.forEach(a => { if (free.length && Math.random() < 0.5) chosen[a] = free.splice(Math.floor(Math.random() * free.length), 1)[0]; });
+  }
+  T.block(chosen);
+}
+
 function apply(m) {
-  if (m.type === 'attack') T.attack(m.lane, m.to);
+  if (m.type === 'attack') T.attack(m.uids, m.to);
   else T.play(m.hi, m.t, m.sac);
+}
+// o mutare de proba; la atac presupunem ca adversarul apara cat poate de bine
+function trial(m) {
+  T.simulate(() => apply(m));
+  if (T.G.pending) { const b = blocks(); T.simulate(() => T.block(b)); }
 }
 
 // Loan/Borrow merita doar daca deblocheaza o carte in tura asta
 function loanHelps() {
   const p = T.G.players[T.G.cur];
-  return p.hand.some(id => C[id].type !== 'creature' && C[id].op !== 'loan' && C[id].cost > p.mana && C[id].cost <= p.mana + 2);
+  return p.hand.some(id => C[id].type !== 'creature' && C[id].op !== 'loan' && T.cost(id) > p.mana && T.cost(id) <= p.mana + 2);
 }
 
 /* Face o singura mutare. Intoarce mutarea sau null cand nu mai are ce face. */
 function step() {
-  if (T.G.winner !== null) return null;
-  const me = T.G.cur, base = score(me), start = T.save();
+  if (T.G.winner !== null || T.G.pending) return null;
+  const me = T.G.cur;
+  if (careless()) {
+    const any = moves();
+    const m = any[Math.floor(Math.random() * any.length)];
+    if (m) apply(m);
+    return m || null;
+  }
+  const base = score(me), start = T.save();
   let best = null, bestScore = base + 0.05;
   const all = moves(), plays = all.filter(m => m.type === 'play'), attacks = all.filter(m => m.type === 'attack');
   for (const m of plays.concat(attacks)) {
     // dupa atac nu mai pot fi puse carti: ataca doar daca nu mai e nimic bun de pus
     if (m.type === 'attack' && best && best.type === 'play') break;
     T.restore(T.save(start));
-    T.simulate(() => apply(m));
+    trial(m);
     let v = score(me);
-    // enchantment de o runda: conteaza doar daca ajuta atacul imediat
-    if (m.type === 'play' && C[m.id].type === 'enchantment' && !T.G.players[me].field[m.t.lane].s && T.canAttack(m.t.lane)) {
-      T.simulate(() => T.attack(m.t.lane));
-      const boosted = score(me);
-      T.restore(T.save(start));
-      T.simulate(() => T.attack(m.t.lane));
-      if (boosted > score(me) + 1) v = base + (boosted - score(me)) - 0.5;
-    }
     if (m.type === 'play' && C[m.id].op === 'loan') v = loanHelps() ? base + 0.5 : -Infinity;
     if (v > bestScore) { best = m; bestScore = v; }
   }
@@ -91,6 +140,6 @@ function step() {
   return best;
 }
 
-const API = { step, score, moves };
+const API = { step, score, moves, blocks, defend, setLevel: v => { level = v; } };
 if (typeof module !== 'undefined') module.exports = API; else root.TektonAI = API;
 })(this);

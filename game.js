@@ -75,6 +75,21 @@ const DECK_A = [...range(1, 24).filter(n => n % 2), 25,29,31,35,27,36, 37,40,41,
 const DECK_B = range(1, 100).filter(n => !DECK_A.includes(n));
 
 let G = null, rnd = Math.random, uid = 1 + Math.floor(Math.random() * 1e9);
+/* regulile meciului: se pot schimba la Host si Computer; 0 runde = fara limita */
+const DEFAULT = { minutes: 25, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false };
+const LIMITS = { minutes: [1, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [0, 20] };
+function tidy(r) {
+  const out = Object.assign({}, DEFAULT);
+  Object.keys(DEFAULT).forEach(k => {
+    const v = r ? r[k] : undefined;
+    if (!LIMITS[k]) out[k] = v === true;
+    else if (Number.isFinite(v)) out[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(v)));
+  });
+  return out;
+}
+const R = () => (G && G.rules) || DEFAULT;
+const custom = r => Object.keys(DEFAULT).some(k => (r || R())[k] !== DEFAULT[k]);
+const cost = id => { const c = CARDS[id]; return (c.type === 'creature' ? R().freeCoins : R().freeMana) ? 0 : c.cost; };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const log = (t, ph) => { G.log.unshift(t); G.logPh.unshift(ph || G.phase); };
 const me = () => G.players[G.cur];
@@ -83,8 +98,8 @@ const clone = o => JSON.parse(JSON.stringify(o));
 // in jurnal: ⟪pi⟫ = jucator, ⟦id,pi,atac,viata,max,puteri,slabiciuni⟧ = carte cu starea de atunci
 const who = pi => '⟪' + pi + '⟫';
 const ref = (id, pi) => '⟦' + id + ',' + pi + '⟧';
-function cref(pi, li) {
-  const st = stats(pi, li), id = G.players[pi].field[li].c.id;
+function cref(pi, li, c) {
+  const st = stats(pi, li, c), id = c.id;
   return '⟦' + [id, pi, st.atk, st.hp, st.max, st.str.join('|'), st.weak.join('|')].join(',') + '⟧';
 }
 function sref(pi, li) {
@@ -95,33 +110,43 @@ const plain = t => t.replace(/⟪(\d)⟫/g, (m, i) => G.players[i].name).replace
 
 // copie a starii (istoricul nu se modifica, deci ramane comun)
 const save = s => { s = s || G; return Object.assign(clone(Object.assign({}, s, { history: [] })), { history: s.history }); };
-const restore = s => { G = s; };
+// partidele salvate inainte de creaturile multiple (o singura creatura pe slot)
+const upgrade = s => (s.players.forEach(p => p.field.forEach(f => { if (!f.cs) { f.cs = f.c ? [f.c] : []; delete f.c; } })), s);
+const restore = s => { G = upgrade(s); };
 // ruleaza o mutare de proba, fara zaruri (Erratic nimereste)
 function simulate(fn) { const r = rnd; rnd = () => 0.75; try { fn(); } finally { rnd = r; } }
 
 // manual[i] = jucatorul i isi face singur untap si trage cartea
 // own = [deck | null, deck | null]; cine nu are deck facut primeste cartile ramase de la celalalt
-function newGame(random, names, manual, own) {
+function newGame(random, names, manual, own, rules) {
   rnd = random || Math.random;
   const rest = d => range(1, 100).filter(n => !d.includes(n)).slice(0, 50);
   // daca deckul facut are sub 50 de carti, celalalt primeste un deck standard
   const spare = d => d.length < 50 ? shuffle([DECK_A, DECK_B])[0] : rest(d);
   const decks = own && (own[0] || own[1]) ? [own[0] || spare(own[1]), own[1] || spare(own[0])] : shuffle([DECK_A, DECK_B]);
-  G = { manual: manual || [false, false], phase: 'start', logPh: [], cur: 0, turnNo: 0, frozenUntil: 0, winner: null, log: [], history: [],
-    players: decks.map((d, i) => ({ name: names ? names[i] : 'Player ' + (i + 1), life: 20, coins: 0, mana: 0, loan: 0, turns: 0,
-      deck: shuffle(d.slice()), hand: [], dead: [], field: [0,1,2,3].map(() => ({ c: null, s: null, es: [] })) })) };
+  const R_ = tidy(rules);
+  G = { pending: null, manual: manual || [false, false], phase: 'start', logPh: [], cur: 0, turnNo: 0, frozenUntil: 0, winner: null, log: [], history: [], rules: tidy(rules),
+    players: decks.map((d, i) => ({ name: names ? names[i] : 'Player ' + (i + 1), life: R_.life, coins: 0, mana: 0, loan: 0, turns: 0,
+      deck: shuffle(d.slice()), hand: [], dead: [], field: [0,1,2,3].map(() => ({ cs: [], s: null, es: [] })) })) };
   G.players.forEach(p => draw(p, 5));
   G.cur = rnd() < 0.5 ? 0 : 1;
   startTurn();
+  if (custom()) log('Custom rules: this match does not change your score.', 'start');
   return G;
 }
 function draw(p, n) { while (n-- > 0 && p.deck.length) p.hand.push(p.deck.pop()); }
 
 // Enchantment pe structura: doar pentru creatura de acelasi element. Pe zona goala: orice creatura, o runda.
-const enchantApplies = slot => !!slot.c && (!slot.s || CARDS[slot.c.id].el === CARDS[slot.s.id].el);
+const enchantApplies = (slot, c) => !!c && (!slot.s || CARDS[c.id].el === CARDS[slot.s.id].el);
+// o creatura se cauta dupa uid (pe o linie pot sta oricate)
+const find = (pi, li, u) => G.players[pi].field[li].cs.find(c => c.uid === u) || null;
+function where(u) {
+  for (let pi = 0; pi < 2; pi++) for (let li = 0; li < 4; li++) { const c = find(pi, li, u); if (c) return { pi, li, c }; }
+  return null;
+}
 const OPPOSITES = [['Fast', 'Slow'], ['Untired', 'Tired'], ['Awake', 'Sleepy']];
-function stats(pi, li) {
-  const slot = G.players[pi].field[li], c = slot.c;
+function stats(pi, li, u) {
+  const slot = G.players[pi].field[li], c = typeof u === 'object' ? u : find(pi, li, u);
   if (!c) return null;
   const card = CARDS[c.id], str = new Set(), weak = new Set();
   if (card.s) str.add(card.s);
@@ -129,7 +154,7 @@ function stats(pi, li) {
   let atk = card.atk, max = card.hp, revoke = false;
   const apply = fx => { atk += fx.atk || 0; max += fx.hp || 0; if (fx.s) str.add(fx.s); if (fx.w) weak.add(fx.w); if (fx.revoke) revoke = true; };
   c.arts.forEach(id => apply(CARDS[id].fx));
-  if (enchantApplies(slot)) slot.es.forEach(e => { apply(CARDS[e.id].fx); atk += e.stacks; });
+  if (enchantApplies(slot, c)) slot.es.forEach(e => { apply(CARDS[e.id].fx); atk += e.stacks; });
   if (revoke) weak.clear();
   // abilitatile opuse se anuleaza intre ele: cartea ramane fara niciuna
   OPPOSITES.forEach(([s, w]) => { if (str.has(s) && weak.has(w)) { str.delete(s); weak.delete(w); } });
@@ -139,7 +164,7 @@ function stats(pi, li) {
 
 function cleanup() {
   G.players.forEach((p, pi) => p.field.forEach((slot, li) => {
-    if (slot.c && stats(pi, li).hp <= 0) kill(pi, li);
+    slot.cs.slice().forEach(c => { if (stats(pi, li, c).hp <= 0) kill(pi, li, c); });
     if (slot.s && slot.s.wounds >= CARDS[slot.s.id].hp) {
       log(sref(pi, li) + ' was destroyed.');
       p.dead.push(slot.s.id); slot.s = null;
@@ -150,26 +175,27 @@ function cleanup() {
   if (dead.length) G.winner = G.players.indexOf(G.players.find(p => p.life > 0));
 }
 // ce face un artefact sau un enchantment unei creaturi, pe intelesul tuturor
-function effect(id, pi, li) {
-  const fx = CARDS[id].fx, src = ref(id, pi), to = cref(pi, li);
+function effect(id, pi, li, c) {
+  const fx = CARDS[id].fx, src = ref(id, pi), to = cref(pi, li, c);
   if (fx.revoke) return log(src + ' removes the weaknesses of ' + to + '.');
   if (fx.grow) return log(src + ' gives ' + to + ' +1 Damage every round.');
   if (fx.regen) return log(src + ' heals ' + to + ' 1 Health every round.');
   const gets = [fx.atk && '+' + fx.atk + ' Damage', fx.hp && '+' + fx.hp + ' Health', fx.s, fx.w].filter(Boolean);
   log(src + ' gives ' + to + ' ' + gets.join(' and ') + '.');
 }
-function enchantEffect(pi, li, id) {
+function enchantEffect(pi, li, id, only) {
   const slot = G.players[pi].field[li];
-  if (!slot.c) return;
-  if (enchantApplies(slot)) effect(id, pi, li);
-  else log(ref(id, pi) + ' has no effect on ' + cref(pi, li) + ' (different element).');
+  (only ? [only] : slot.cs).forEach(c => {
+    if (enchantApplies(slot, c)) effect(id, pi, li, c);
+    else log(ref(id, pi) + ' has no effect on ' + cref(pi, li, c) + ' (different element).');
+  });
 }
-function kill(pi, li, how) {
-  const p = G.players[pi], c = p.field[li].c;
+function kill(pi, li, c, how) {
+  const p = G.players[pi];
   // cartea ajunsa in Dead e din nou cea tiparita, fara modificari
   log(ref(c.id, pi) + (how || ' died') + '.');
   p.dead.push(c.id, ...c.arts);
-  p.field[li].c = null;
+  p.field[li].cs.splice(p.field[li].cs.indexOf(c), 1);
 }
 
 function startTurn() {
@@ -178,22 +204,24 @@ function startTurn() {
   const p = me(); p.turns++;
   log('— Turn ' + G.turnNo + ': ' + who(G.cur), 'turn');
   p.field.forEach((slot, li) => {
-    if (enchantApplies(slot)) slot.es.forEach(e => {
-      const fx = CARDS[e.id].fx;
-      if (fx.grow && slot.s) { e.stacks++; log(ref(e.id, G.cur) + ' gives ' + cref(G.cur, li) + ' +1 Damage.'); }
-      if (fx.regen && slot.c.wounds > 0) { slot.c.wounds = Math.max(0, slot.c.wounds - fx.regen); log(ref(e.id, G.cur) + ' heals ' + cref(G.cur, li) + ' 1 Health.'); }
+    slot.es.forEach(e => {
+      const fx = CARDS[e.id].fx, on = slot.cs.filter(c => enchantApplies(slot, c));
+      if (!on.length) return;
+      if (fx.grow && slot.s) { e.stacks++; on.forEach(c => log(ref(e.id, G.cur) + ' gives ' + cref(G.cur, li, c) + ' +1 Damage.')); }
+      if (fx.regen) on.forEach(c => { if (c.wounds > 0) { c.wounds = Math.max(0, c.wounds - fx.regen); log(ref(e.id, G.cur) + ' heals ' + cref(G.cur, li, c) + ' 1 Health.'); } });
     });
     // untap; Tired ramane in tap inca o tura
-    const c = slot.c;
-    if (c && c.tapped) {
-      const st = stats(G.cur, li);
-      c.hold = st.has('Tired') && !st.has('Untired') && c.lastAtk > 0 && p.turns - c.lastAtk < 2;
-      if (!G.manual[G.cur]) {
-        c.tapped = c.hold;
-        if (!c.hold) log(who(G.cur) + ' untaps ' + cref(G.cur, li) + '.', 'untap');
+    slot.cs.forEach(c => {
+      if (c.tapped) {
+        const st = stats(G.cur, li, c);
+        c.hold = st.has('Tired') && !st.has('Untired') && c.lastAtk > 0 && p.turns - c.lastAtk < 2;
+        if (!G.manual[G.cur]) {
+          c.tapped = c.hold;
+          if (!c.hold) log(who(G.cur) + ' untaps ' + cref(G.cur, li, c) + '.', 'untap');
+        }
       }
-    }
-    if (slot.c && stats(G.cur, li).has('Sick')) { slot.c.wounds++; log(cref(G.cur, li) + ' loses 1 health (Sick).'); }
+      if (stats(G.cur, li, c).has('Sick')) { c.wounds++; log(cref(G.cur, li, c) + ' loses 1 health (Sick).'); }
+    });
   });
   // enchantment pe zona fara structura: a tinut o runda, acum dispare
   p.field.forEach(slot => {
@@ -206,120 +234,158 @@ function startTurn() {
   G.phase = 'untap';
   if (!toUntap().length) G.phase = 'draw';
 }
-const toUntap = () => [0, 1, 2, 3].filter(li => { const c = me().field[li].c; return c && c.tapped && !c.hold; });
-function untap(li) {
-  if (G.phase !== 'untap' || !toUntap().includes(li)) return false;
-  me().field[li].c.tapped = false;
-  log(who(G.cur) + ' untaps ' + cref(G.cur, li) + '.');
+const toUntap = () => me().field.flatMap(slot => slot.cs.filter(c => c.tapped && !c.hold).map(c => c.uid));
+function untap(u) {
+  if (G.phase !== 'untap' || !toUntap().includes(u)) return false;
+  const { li, c } = where(u);
+  c.tapped = false;
+  log(who(G.cur) + ' untaps ' + cref(G.cur, li, c) + '.');
   if (!toUntap().length) G.phase = 'draw';
   return true;
 }
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 // trage cartea si primeste Soul Coin + Mana; de aici incepe faza de pus carti
 function drawStep() {
   const p = me();
   G.phase = 'draw';
   const drew = p.deck.length > 0, coins = p.coins, mana = p.mana;
-  draw(p, 1);
-  p.coins = Math.min(5, p.coins + 1);
-  if (p.loan > 0) p.loan--; else p.mana = Math.min(10, p.mana + 1);
+  const held = p.hand.length;
+  draw(p, R().draw);
+  p.coins = Math.min(R().coinMax, p.coins + R().coinGain);
+  if (p.loan > 0) p.loan--; else p.mana = Math.min(R().manaMax, p.mana + R().manaGain);
   // scrie doar ce a primit cu adevarat (la maxim sau cu Loan nu primeste)
-  const got = [p.coins > coins && '1 Soul Coin', p.mana > mana && '1 Mana'].filter(Boolean).join(' and ');
-  const did = [drew && 'draws a card', got && 'collects ' + got].filter(Boolean).join(' and ');
+  const got = [p.coins > coins && plural(p.coins - coins, 'Soul Coin'), p.mana > mana && (p.mana - mana) + ' Mana'].filter(Boolean).join(' and ');
+  const n = p.hand.length - held;
+  const did = [drew && n > 0 && (n === 1 ? 'draws a card' : 'draws ' + n + ' cards'), got && 'collects ' + got].filter(Boolean).join(' and ');
   if (did) log(who(G.cur) + ' ' + did + '.');
   G.phase = 'play';
   const snap = clone(Object.assign({}, G, { history: [] }));
   G.history.push(snap); if (G.history.length > 4) G.history.shift();
 }
 function toAttack() { if (G.phase === 'play') G.phase = 'attack'; }
-function endTurn() { if (G.winner !== null) return; G.cur = 1 - G.cur; startTurn(); }
+function endTurn() {
+  if (G.winner !== null || G.pending) return;
+  // limita de runde: castiga cine are mai multa viata; la egalitate e remiza (winner = -1)
+  if (R().rounds && G.turnNo >= R().rounds * 2) {
+    const [a, b] = G.players.map(p => p.life);
+    G.winner = a === b ? -1 : a > b ? 0 : 1;
+    return log('Round limit reached: ' + (G.winner < 0 ? "it's a draw." : who(G.winner) + ' wins with more Life.'));
+  }
+  G.cur = 1 - G.cur; startTurn();
+}
 
 // Fire nu poate rani Water, Water pe Wind, Wind pe Earth, Earth pe Fire (nici atacand, nici ripostand),
 // decat daca are pe linia lui o structura de elementul lui
 const WEAK_TO = { Fire: 'Water', Water: 'Wind', Wind: 'Earth', Earth: 'Fire' };
-function helpless(slot, targetId) {
-  const el = CARDS[slot.c.id].el;
+function helpless(slot, c, targetId) {
+  const el = CARDS[c.id].el;
   return CARDS[targetId].el === WEAK_TO[el] && !(slot.s && CARDS[slot.s.id].el === el);
 }
-// tinta atacului: creatura daca poate apara, altfel structura
-// Blockade: odata atacata, e de neatins tot restul turei si in urmatoarea tura a adversarului,
+// Blockade: odata ce a aparat, e de neatins tot restul turei si in urmatoarea tura a adversarului,
 // iar linia ei (structura si jucatorul) e aparata
 function shielded(to) {
-  const c = opp().field[to].c;
-  return !!c && stats(1 - G.cur, to).has('Blockade') && (c.hitTurn === G.turnNo || G.turnNo - c.hitTurn === 2);
+  return opp().field[to].cs.some(c => stats(1 - G.cur, to, c).has('Blockade') && (c.hitTurn === G.turnNo || G.turnNo - c.hitTurn === 2));
 }
-function blocked(li, to) {
-  const slot = me().field[li], foe = opp().field[to];
-  if (slot.c && shielded(to)) return true;
-  const target = foe.c && !foe.c.tapped ? foe.c : foe.s;
-  return !!slot.c && !!target && helpless(slot, target.id);
+// creatura c de pe linia li nu poate ataca linia `to`
+function blocked(li, to, c) {
+  if (shielded(to)) return true;
+  const foe = opp().field[to], up = foe.cs.filter(x => !x.tapped), targets = up.length ? up : foe.s ? [foe.s] : [];
+  return targets.some(t => helpless(me().field[li], c, t.id));
 }
-function canAttack(li) {
-  if (G.winner !== null || (G.phase !== 'play' && G.phase !== 'attack')) return false;
-  const p = me(), c = p.field[li].c;
-  if (!c || c.tapped || c.lastAtk === p.turns) return false;
-  const st = stats(G.cur, li), age = p.turns - c.born;
+function canAttack(u) {
+  if (G.winner !== null || G.pending || (G.phase !== 'play' && G.phase !== 'attack')) return false;
+  const at = where(u);
+  if (!at || at.pi !== G.cur) return false;
+  const { li, c } = at, p = me();
+  if (c.tapped || c.lastAtk === p.turns) return false;
+  const st = stats(G.cur, li, c), age = p.turns - c.born;
   if (G.turnNo <= G.frozenUntil) return false;
   if (age < (st.has('Awake') ? 0 : st.has('Sleepy') ? 2 : 1)) return false;
   if (st.has('Fear') && !c.provoked) return false;
-  if ((st.has('Flying') ? [0, 1, 2, 3] : [li]).every(to => blocked(li, to))) return false;
+  if ((st.has('Flying') ? [0, 1, 2, 3] : [li]).every(to => blocked(li, to, c))) return false;
   return true;
 }
-function hit(sp, sl, tp, tl, double, back) {
-  const a = stats(sp, sl), d = stats(tp, tl), t = G.players[tp].field[tl].c, s = G.players[sp].field[sl].c;
-  const an = cref(sp, sl), tn = cref(tp, tl);
+function hit(atk, def, double, back) {
+  const a = stats(atk.pi, atk.li, atk.c), d = stats(def.pi, def.li, def.c);
+  const an = cref(atk.pi, atk.li, atk.c), tn = cref(def.pi, def.li, def.c);
   let dmg = a.atk * (double ? 2 : 1);
   if (a.has('Erratic') && rnd() < 0.5) { log(an + ' misses (Erratic).'); return; }
   if (d.has('Slip') && rnd() < 0.5) { log(tn + ' deflects the attack (Slip).'); return; }
   if (a.has('Unyielding') && dmg <= d.hp) { log(an + " can't get past " + tn + "'s health (Unyielding)."); return; }
   if (d.has('Bulk') && dmg <= d.hp) { log(tn + ' resists (Bulk).'); return; }
-  t.wounds += dmg; log(an + (back ? ' strikes back at ' : ' hits ') + cref(tp, tl) + ' for ' + dmg + '.');
+  def.c.wounds += dmg; log(an + (back ? ' strikes back at ' : ' hits ') + cref(def.pi, def.li, def.c) + ' for ' + dmg + '.');
 }
-// Doar o creatura cu Flying poate alege alt line decat al ei
-function attack(li, to) {
-  to = to === undefined ? li : to;
-  if (!canAttack(li) || (to !== li && !stats(G.cur, li).has('Flying')) || blocked(li, to)) return false;
-  const p = me(), o = opp(), oi = 1 - G.cur, c = p.field[li].c;
-  c.lastAtk = p.turns;
-  G.phase = 'attack';
-  const atk = stats(G.cur, li);
-  c.tapped = !atk.has('Untired');
-  // o creatura in tap nu poate apara
-  const blocker = o.field[to].c;
-  const dl = blocker && !blocker.tapped ? to : -1;
-  if (blocker && blocker.tapped) log(cref(oi, to) + " is tapped and can't defend.");
-  if (dl >= 0) {
-    const def = o.field[dl].c, d = stats(oi, dl);
-    def.provoked = true;
-    def.hitTurn = G.turnNo;
-    const speed = s => s.has('Fast') ? 1 : s.has('Slow') ? -1 : 0;
-    const alive = (pi, l) => stats(pi, l).hp > 0;
-    const strike = () => hit(G.cur, li, oi, dl, false);
-    const counter = dbl => {
-      if (helpless(o.field[dl], c.id)) log(cref(oi, dl) + " can't damage " + cref(G.cur, li) + ' without a ' + CARDS[def.id].el + ' structure.');
-      else hit(oi, dl, G.cur, li, dbl, true);
-    };
-    // Atacatorul loveste primul; cine moare nu mai raspunde
-    if (speed(d) > speed(atk)) { log(cref(oi, dl) + ' strikes first (' + (d.has('Fast') ? 'Fast' : CARDS[c.id].name + ' is Slow') + ').'); counter(false); if (alive(G.cur, li)) strike(); }
-    else {
-      strike();
-      if (alive(oi, dl)) counter(false);
-      else if (d.has('Sacrificed')) counter(true);
-    }
-  } else if (o.field[to].s) {
-    o.field[to].s.wounds += atk.atk;
-    log(cref(G.cur, li) + ' hits ' + sref(oi, to) + ' for ' + atk.atk + '.');
-  } else {
-    if (atk.has('Erratic') && rnd() < 0.5) log(cref(G.cur, li) + ' misses (Erratic).');
-    else { o.life -= atk.atk; log(cref(G.cur, li) + ' hits ' + who(oi) + ' for ' + atk.atk + '.'); }
+// un atacator contra celui care il apara; atacatorul loveste primul, cine moare nu mai raspunde
+function duel(a, d) {
+  const speed = s => s.has('Fast') ? 1 : s.has('Slow') ? -1 : 0;
+  const st = x => stats(x.pi, x.li, x.c), alive = x => st(x).hp > 0;
+  const give = (from, to, dbl, back) => {
+    if (helpless(G.players[from.pi].field[from.li], from.c, to.c.id)) log(cref(from.pi, from.li, from.c) + " can't damage " + cref(to.pi, to.li, to.c) + ' without a ' + CARDS[from.c.id].el + ' structure.');
+    else hit(from, to, dbl, back);
+  };
+  const atk = st(a), def = st(d);
+  if (speed(def) > speed(atk)) { log(cref(d.pi, d.li, d.c) + ' strikes first (' + (def.has('Fast') ? 'Fast' : CARDS[a.c.id].name + ' is Slow') + ').'); give(d, a, false, true); if (alive(a)) give(a, d); }
+  else {
+    give(a, d);
+    if (alive(d)) give(d, a, false, true);
+    else if (def.has('Sacrificed')) give(d, a, true, true);
   }
+}
+// ataca linia `to` cu una sau mai multe creaturi de pe aceeasi linie; doar Flying poate alege alta linie.
+// Daca adversarul are cu ce apara, atacul asteapta (G.pending) sa aleaga el cine pe cine apara
+function attack(uids, to) {
+  uids = [].concat(uids);
+  if (!uids.length || new Set(uids).size !== uids.length || !uids.every(canAttack)) return false;
+  const atk = uids.map(where), li = atk[0].li;
+  to = to === undefined ? li : to;
+  if (atk.some(a => a.li !== li || (to !== li && !stats(a.pi, li, a.c).has('Flying')) || blocked(li, to, a.c))) return false;
+  atk.forEach(a => {
+    a.c.lastAtk = me().turns;
+    const st = stats(a.pi, li, a.c);
+    a.c.tapped = !st.has('Untired') && !R().noTap;
+  });
+  G.phase = 'attack';
+  G.pending = { li, to, uids };
+  log(who(G.cur) + ' attacks with ' + atk.map(a => cref(a.pi, li, a.c)).join(' and ') + '.');
+  if (!opp().field[to].cs.some(c => !c.tapped)) block({});
+  return true;
+}
+// blocks: { uid atacator: uid aparator }. Cine nu e aparat loveste structura, apoi jucatorul
+function canBlock(blocks) {
+  if (!G.pending) return false;
+  const used = Object.values(blocks);
+  return new Set(used).size === used.length && Object.keys(blocks).every(a => G.pending.uids.includes(+a) && opp().field[G.pending.to].cs.some(c => c.uid === blocks[a] && !c.tapped));
+}
+function block(blocks) {
+  blocks = blocks || {};
+  if (!canBlock(blocks)) return false;
+  const { to, uids } = G.pending, oi = 1 - G.cur, o = opp();
+  G.pending = null;
+  // aleg toti inainte de lovituri: cine apara e "provocat" si, cu Blockade, pune linia la adapost
+  const pairs = uids.map(u => [where(u), blocks[u] ? where(blocks[u]) : null]);
+  pairs.forEach(([, d]) => { if (d) { d.c.provoked = true; d.c.hitTurn = G.turnNo; } });
+  pairs.forEach(([a, d]) => {
+    if (!where(a.c.uid) || G.winner !== null) return;
+    const slot = o.field[to], st = stats(a.pi, a.li, a.c);
+    if (d && where(d.c.uid)) duel(a, d);
+    else if (d) return;   // aparatorul a murit deja de la alta lovitura
+    else if (slot.s) {
+      if (helpless(me().field[a.li], a.c, slot.s.id)) log(cref(a.pi, a.li, a.c) + " can't damage " + sref(oi, to) + ' without a ' + CARDS[a.c.id].el + ' structure.');
+      else { slot.s.wounds += st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + sref(oi, to) + ' for ' + st.atk + '.'); }
+    } else if (st.has('Erratic') && rnd() < 0.5) log(cref(a.pi, a.li, a.c) + ' misses (Erratic).');
+    else { o.life -= st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + who(oi) + ' for ' + st.atk + '.'); }
+    cleanup();
+  });
   cleanup();
   return true;
 }
+// cine are de facut ceva acum: la aparare, adversarul celui care e la rand
+const actor = () => G.pending ? 1 - G.cur : G.cur;
 
 // Ce tinta cere cartea
 function need(id) {
   const c = CARDS[id];
-  if (c.type === 'creature') return 'emptyLane';
+  if (c.type === 'creature') return 'lane';
   if (c.type === 'artifact') return 'ownCreature';
   if (c.type === 'structure') return 'structureLane';
   if (c.type === 'enchantment') return 'enchantLane';
@@ -327,19 +393,22 @@ function need(id) {
 }
 // o creatura de pe masa sacrificata valoreaza 1 Soul Coin, oricat ar fi costat
 // o creatura pusa chiar in tura asta nu poate fi sacrificata
-const fresh = li => { const c = me().field[li].c; return !!c && c.born === me().turns; };
-const sacValue = lanes => lanes.filter(l => me().field[l].c && !fresh(l)).length;
+const fresh = u => { const at = where(u); return !!at && at.c.born === G.players[at.pi].turns; };
+// cu regula sacFull creatura valoreaza cati Soul Coins costa
+const mine = u => { const at = where(u); return at && at.pi === G.cur ? at : null; };
+const sacValue = uids => uids.reduce((n, u) => n + (mine(u) && !fresh(u) ? (R().sacFull ? CARDS[mine(u).c.id].cost : 1) : 0), 0);
 const TOO_NEW = "You can't sacrifice a creature you placed this turn.";
 // iei o creatura de pe masa si o arunci: primesti 1 Soul Coin, pe care il poti folosi la alta carte
-function sacrifice(li) {
-  const p = me();
+function sacrifice(u) {
+  const p = me(), at = mine(u);
   if (G.winner !== null || G.phase !== 'play') return 'You can only sacrifice before attacking.';
-  if (!p.field[li].c) return 'There is no creature there.';
-  if (fresh(li)) return TOO_NEW;
-  if (p.coins >= 5) return 'You already have 5 Soul Coins.';
-  kill(G.cur, li, ' was sacrificed');
-  p.coins++;
-  log(who(G.cur) + ' collects 1 Soul Coin.');
+  if (!at) return 'There is no creature there.';
+  if (fresh(u)) return TOO_NEW;
+  if (p.coins >= R().coinMax) return 'You already have ' + plural(R().coinMax, 'Soul Coin') + '.';
+  const had = p.coins, worth = sacValue([u]);
+  kill(G.cur, at.li, at.c, ' was sacrificed');
+  p.coins = Math.min(R().coinMax, p.coins + worth);
+  log(who(G.cur) + ' collects ' + plural(p.coins - had, 'Soul Coin') + '.');
   cleanup();
   return null;
 }
@@ -349,33 +418,33 @@ function check(hi, t, sac) {
   const p = me(), id = p.hand[hi], c = CARDS[id];
   t = t || {}; sac = sac || [];
   if (!c || G.winner !== null) return "You can't do that.";
+  if (G.pending) return 'Wait until the attack is resolved.';
   if (G.phase === 'attack') return "You can't play cards after attacking.";
   if (G.phase !== 'play') return 'Untap and draw a card first.';
   if (c.type === 'creature') {
-    if (sac.some(l => !p.field[l].c)) return 'Invalid sacrifice.';
+    if (sac.some(u => !mine(u)) || new Set(sac).size !== sac.length) return 'Invalid sacrifice.';
     if (sac.some(fresh)) return TOO_NEW;
-    if (p.coins + sacValue(sac) < c.cost) return 'Not enough Soul Coins (you can sacrifice creatures).';
-    if (p.field[t.lane].c && !sac.includes(t.lane)) return 'That line is taken.';
-    return null;
+    if (p.coins + sacValue(sac) < cost(id)) return 'Not enough Soul Coins (you can sacrifice creatures).';
+    return p.field[t.lane] ? null : 'Choose one of your lines.';
   }
-  if (p.mana < c.cost) return 'Not enough Mana.';
+  if (p.mana < cost(id)) return 'Not enough Mana.';
   const own = p.field[t.lane], side = t.side === undefined ? G.cur : t.side;
   const tgt = t.lane === undefined ? null : G.players[side].field[t.lane];
   switch (need(id)) {
-    case 'ownCreature': return side === G.cur && own && own.c ? null : 'Choose one of your creatures.';
+    case 'ownCreature': return side === G.cur && own && find(side, t.lane, t.u) ? null : 'Choose one of your creatures.';
     case 'structureLane': return side === G.cur && own && !own.s ? null : 'Choose a zone without a structure.';
     case 'enchantLane': return side === G.cur && own ? null : 'Choose one of your zones.';
-    case 'anyCreature': return side === G.cur && tgt && tgt.c ? null : 'Spells only work on your own creatures.';
+    case 'anyCreature': return side === G.cur && tgt && find(side, t.lane, t.u) ? null : 'Spells only work on your own creatures.';
     case 'line': return tgt ? null : 'Choose a line.';
-    case 'enemyCard': return tgt && side !== G.cur && (t.zone === 'e' ? tgt.es.length : tgt[t.zone]) ? null : "Choose an opponent's card on the field.";
-    case 'twoOwn': return own && p.field[t.lane2] && t.lane !== t.lane2 && [p, opp()].some(x => x.field[t.lane].c || x.field[t.lane2].c) ? null : 'Choose two creature slots.';
-    case 'tradeLine': return tgt && (p.field[t.lane].c || opp().field[t.lane].c) ? null : 'Choose a line with creatures.';
+    case 'enemyCard': return tgt && side !== G.cur && (t.zone === 'e' ? tgt.es.length : t.zone === 's' ? tgt.s : find(side, t.lane, t.u)) ? null : "Choose an opponent's card on the field.";
+    case 'twoOwn': return own && p.field[t.lane2] && t.lane !== t.lane2 && [p, opp()].some(x => x.field[t.lane].cs.length || x.field[t.lane2].cs.length) ? null : 'Choose two lines with creatures.';
+    case 'tradeLine': return tgt && (p.field[t.lane].cs.length || opp().field[t.lane].cs.length) ? null : 'Choose a line with creatures.';
   }
   if (c.op === 'rewind' && G.history.length < 3) return 'There is no round to reverse yet.';
   if (c.op === 'discard' && !opp().hand.length && p.hand.length < 2) return 'Nobody has a card to discard.';
   return null;
 }
-const moved = (c, p) => { if (c) { c.born = p.turns; c.lastAtk = 0; } return c; };
+const moved = (c, p) => { c.born = p.turns; c.lastAtk = 0; return c; };
 
 function play(hi, t, sac) {
   const err = check(hi, t, sac);
@@ -384,34 +453,39 @@ function play(hi, t, sac) {
   const p = me(), o = opp(), id = p.hand.splice(hi, 1)[0], c = CARDS[id];
   const said = (tail) => log(who(G.cur) + ' plays ' + tail + '.');
   if (c.type === 'creature') {
-    p.coins -= Math.max(0, c.cost - sacValue(sac));
-    sac.forEach(l => kill(G.cur, l, ' was sacrificed'));
-    p.field[t.lane].c = { uid: uid++, id, wounds: 0, born: p.turns, arts: [], lastAtk: 0, tapped: false };
-    said(cref(G.cur, t.lane));
-    p.field[t.lane].es.forEach(e => enchantEffect(G.cur, t.lane, e.id));
+    // ce trece peste pret ramane la tine doar cand creatura valoreaza cat costa
+    const left = p.coins + sacValue(sac) - cost(id);
+    p.coins = R().sacFull ? Math.min(R().coinMax, left) : p.coins - Math.max(0, cost(id) - sacValue(sac));
+    sac.forEach(u => { const at = where(u); kill(G.cur, at.li, at.c, ' was sacrificed'); });
+    // x = unde ai pus-o in patratul liniei (0 stanga, 1 dreapta)
+    const made = { uid: uid++, id, wounds: 0, born: p.turns, arts: [], lastAtk: 0, tapped: false };
+    if (Number.isFinite(t.x)) made.x = Math.max(0, Math.min(1, t.x));
+    p.field[t.lane].cs.push(made);
+    said(cref(G.cur, t.lane, made));
+    p.field[t.lane].es.forEach(e => enchantEffect(G.cur, t.lane, e.id, made));
   } else {
-    p.mana -= c.cost;
+    p.mana -= cost(id);
     const slot = t.lane === undefined ? null : p.field[t.lane];
-    if (c.type === 'artifact') { slot.c.arts.push(id); said(ref(id, G.cur) + ' on ' + cref(G.cur, t.lane)); effect(id, G.cur, t.lane); }
+    if (c.type === 'artifact') { const on = find(G.cur, t.lane, t.u); on.arts.push(id); said(ref(id, G.cur) + ' on ' + cref(G.cur, t.lane, on)); effect(id, G.cur, t.lane, on); }
     else if (c.type === 'structure') {
       // enchantment-urile puse pe linie in tura asta raman definitiv sub structura
       slot.s = { id, wounds: 0 }; said(sref(G.cur, t.lane));
-      if (slot.c && !enchantApplies(slot)) slot.es.forEach(e => enchantEffect(G.cur, t.lane, e.id));
+      slot.cs.filter(x => !enchantApplies(slot, x)).forEach(x => slot.es.forEach(e => enchantEffect(G.cur, t.lane, e.id, x)));
     }
     else if (c.type === 'enchantment') { slot.es.push({ id, placed: G.turnNo, stacks: c.fx.grow ? 1 : 0 }); said(ref(id, G.cur) + (slot.s ? ' on ' + sref(G.cur, t.lane) : '')); enchantEffect(G.cur, t.lane, id); }
     else {
       said(ref(id, G.cur));
       p.dead.push(id);
-      const tp = G.players[t.side === undefined ? G.cur : t.side];
+      const side = t.side === undefined ? G.cur : t.side, tp = G.players[side];
       const src = ref(id, G.cur), me_ = who(G.cur);
       switch (c.op) {
-        case 'loan': { const had = p.mana; p.mana = Math.min(10, p.mana + 3); p.loan += 3; log(src + ' gives ' + me_ + ' +' + (p.mana - had) + ' Mana; no new Mana for 3 turns.'); break; }
+        case 'loan': { const had = p.mana; p.mana = Math.min(R().manaMax, p.mana + 3); p.loan += 3; log(src + ' gives ' + me_ + ' +' + (p.mana - had) + ' Mana; no new Mana for 3 turns.'); break; }
         case 'draw': { const had = p.hand.length; draw(p, 2); log(me_ + ' draws ' + (p.hand.length - had) + ' cards.'); break; }
-        case 'heal': { const side = G.players.indexOf(tp); tp.field[t.lane].c.wounds = 0; log(src + ' restores ' + cref(side, t.lane) + ' to full Health.'); break; }
-        case 'coins': { const had = p.coins; p.coins = Math.min(5, p.coins + 2); log(src + ' gives ' + me_ + ' +' + (p.coins - had) + ' Soul Coins.'); break; }
-        case 'life': { const had = p.life; p.life = Math.min(20, p.life + 2); log(src + ' gives ' + me_ + ' +' + (p.life - had) + ' Life.'); break; }
+        case 'heal': { const x = find(side, t.lane, t.u); x.wounds = 0; log(src + ' restores ' + cref(side, t.lane, x) + ' to full Health.'); break; }
+        case 'coins': { const had = p.coins; p.coins = Math.min(R().coinMax, p.coins + 2); log(src + ' gives ' + me_ + ' +' + (p.coins - had) + ' Soul Coins.'); break; }
+        case 'life': { const had = p.life; p.life = Math.min(R().life, p.life + 2); log(src + ' gives ' + me_ + ' +' + (p.life - had) + ' Life.'); break; }
         case 'freeze': G.frozenUntil = G.turnNo + 1; log(src + ": creatures can't attack this round."); break;
-        case 'strike': [p, o].forEach(x => { const v = x.field[t.lane].c; if (v) { v.wounds++; log(ref(id, G.cur) + ': 1 damage to ' + cref(G.players.indexOf(x), t.lane) + '.'); } }); break;
+        case 'strike': [p, o].forEach(x => x.field[t.lane].cs.forEach(v => { v.wounds++; log(ref(id, G.cur) + ': 1 damage to ' + cref(G.players.indexOf(x), t.lane, v) + '.'); })); break;
         case 'discard': [1 - G.cur, G.cur].forEach(i => {
           const x = G.players[i];
           if (!x.hand.length) return;
@@ -419,26 +493,32 @@ function play(hi, t, sac) {
           x.dead.push(out); log(who(i) + ' discards ' + ref(out, i) + '.');
         }); break;
         case 'burrow': {
-          const s = tp.field[t.lane], side = G.players.indexOf(tp);
-          const gone = t.zone === 'e' ? ref(s.es[s.es.length - 1].id, side) : t.zone === 's' ? sref(side, t.lane) : cref(side, t.lane);
-          log(src + ' removes ' + gone + '.');
-          if (t.zone === 'e') tp.dead.push(s.es.pop().id);
-          else if (t.zone === 's') { tp.dead.push(s.s.id, ...s.es.map(e => e.id)); s.s = null; s.es = []; }
-          else { tp.dead.push(s.c.id, ...s.c.arts); s.c = null; }
-          // si cel care joaca blestemul pierde o carte de pe aceeasi linie: creatura, altfel enchantment, altfel structura
-          const m = p.field[t.lane];
-          if (m.c) { log(src + ' removes ' + cref(G.cur, t.lane) + '.'); p.dead.push(m.c.id, ...m.c.arts); m.c = null; }
+          const z = tp.field[t.lane], m = p.field[t.lane];
+          const take = (slot_, owner, x) => { slot_.cs.splice(slot_.cs.indexOf(x), 1); owner.dead.push(x.id, ...x.arts); };
+          if (t.zone === 'e') { const e = z.es.pop(); log(src + ' removes ' + ref(e.id, side) + '.'); tp.dead.push(e.id); }
+          else if (t.zone === 's') { log(src + ' removes ' + sref(side, t.lane) + '.'); tp.dead.push(z.s.id, ...z.es.map(e => e.id)); z.s = null; z.es = []; }
+          else { const x = find(side, t.lane, t.u); log(src + ' removes ' + cref(side, t.lane, x) + '.'); take(z, tp, x); }
+          // si cel care joaca blestemul pierde o carte de pe aceeasi linie: ultima creatura, altfel enchantment, altfel structura
+          const x = m.cs[m.cs.length - 1];
+          if (x) { log(src + ' removes ' + cref(G.cur, t.lane, x) + '.'); take(m, p, x); }
           else if (m.es.length) { const e = m.es.pop(); log(src + ' removes ' + ref(e.id, G.cur) + '.'); p.dead.push(e.id); }
           else if (m.s) { log(src + ' removes ' + sref(G.cur, t.lane) + '.'); p.dead.push(m.s.id); m.s = null; }
           break;
         }
+        // schimba intre ele creaturile de pe doua linii, la amandoi jucatorii
         case 'stagger': [p, o].forEach(x => {
           const a = x.field[t.lane], b = x.field[t.lane2], i = G.players.indexOf(x);
-          if (!a.c && !b.c) return;
-          [a.c, b.c] = [b.c, a.c];
-          log(src + ' moves ' + [t.lane, t.lane2].filter(l => x.field[l].c).map(l => cref(i, l)).join(' and ') + '.');
+          if (!a.cs.length && !b.cs.length) return;
+          [a.cs, b.cs] = [b.cs, a.cs];
+          log(src + ' moves ' + [t.lane, t.lane2].flatMap(l => x.field[l].cs.map(v => cref(i, l, v))).join(' and ') + '.');
         }); break;
-        case 'trade': { const a = p.field[t.lane], b = o.field[t.lane]; [a.c, b.c] = [moved(b.c, p), moved(a.c, o)]; if (a.c) log(me_ + ' takes ' + cref(G.cur, t.lane) + '.'); if (b.c) log(who(1 - G.cur) + ' takes ' + cref(1 - G.cur, t.lane) + '.'); break; }
+        case 'trade': {
+          const a = p.field[t.lane], b = o.field[t.lane];
+          [a.cs, b.cs] = [b.cs.map(x => moved(x, p)), a.cs.map(x => moved(x, o))];
+          a.cs.forEach(x => log(me_ + ' takes ' + cref(G.cur, t.lane, x) + '.'));
+          b.cs.forEach(x => log(who(1 - G.cur) + ' takes ' + cref(1 - G.cur, t.lane, x) + '.'));
+          break;
+        }
         case 'rewind': {
           const hist = G.history, back = clone(hist[hist.length - 3]), used = back.players[back.cur];
           const i = used.hand.indexOf(id), j = used.deck.indexOf(id);
@@ -456,6 +536,6 @@ function play(hi, t, sac) {
   cleanup();
   return null;
 }
-const API = { plain, blocked, shielded, untap, toUntap, drawStep, toAttack, save, restore, simulate, CARDS, DECK_A, DECK_B, newGame, endTurn, attack, canAttack, play, check, need, stats, enchantApplies, sacValue, sacrifice, fresh, get G() { return G; } };
+const API = { block, canBlock, actor, where, find, DEFAULT, tidy, custom, cost, plain, blocked, shielded, untap, toUntap, drawStep, toAttack, save, restore, simulate, CARDS, DECK_A, DECK_B, newGame, endTurn, attack, canAttack, play, check, need, stats, enchantApplies, sacValue, sacrifice, fresh, get G() { return G; } };
 if (typeof module !== 'undefined') module.exports = API; else root.Tekton = API;
 })(this);
