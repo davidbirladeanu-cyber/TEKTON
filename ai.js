@@ -109,10 +109,23 @@ function defend() {
     const used = [];
     G.pending.uids.forEach(a => {
       const free = G.players[1 - G.cur].field[G.pending.to[a]].cs.filter(c => !c.tapped && !used.includes(c.uid)).map(c => c.uid);
-      if (free.length && Math.random() < 0.5) { const d = free[Math.floor(Math.random() * free.length)]; used.push(d); chosen[a] = [d]; }
+      // cu cat e mai slab, cu atat apara mai rar
+      if (free.length && Math.random() < 0.15 + 0.35 * level / 3000) { const d = free[Math.floor(Math.random() * free.length)]; used.push(d); chosen[a] = [d]; }
     });
   }
   T.block(chosen);
+}
+
+// ce carte arunca: cea mai greu de jucat acum (se uita doar in mana lui)
+function discard() {
+  const G = T.G;
+  if (!G.discard) return;
+  const p = G.players[G.discard[0]];
+  const far = id => T.cost(id) - (C[id].type === 'creature' ? p.coins : p.mana);
+  let hi = 0;
+  p.hand.forEach((id, i) => { if (far(id) > far(p.hand[hi])) hi = i; });
+  if (careless()) hi = Math.floor(Math.random() * p.hand.length);
+  T.discard(hi);
 }
 
 function apply(m) {
@@ -122,6 +135,8 @@ function apply(m) {
 // o mutare de proba; la atac presupunem ca adversarul apara cat poate de bine
 function trial(m) {
   T.simulate(() => apply(m));
+  // mana adversarului nu se vede: conteaza doar ca ramane cu o carte mai putin
+  while (T.G.discard) { if (T.G.discard[0] === T.G.cur) discard(); else T.discard(0); }
   if (T.G.pending) { const b = blocks(); T.simulate(() => T.block(b)); }
 }
 
@@ -133,9 +148,11 @@ function loanHelps() {
 
 /* Face o singura mutare. Intoarce mutarea sau null cand nu mai are ce face. */
 function step() {
-  if (T.G.winner !== null || T.G.pending) return null;
+  if (T.G.winner !== null || T.G.pending || T.G.discard) return null;
   const me = T.G.cur;
   if (careless()) {
+    // slab inseamna si ca uita: lasa cartile in mana, nu ataca si incheie tura
+    if (Math.random() < (3000 - level) / 3000 * 0.55) return null;
     const any = moves();
     const m = any[Math.floor(Math.random() * any.length)];
     if (m) apply(m);
@@ -158,6 +175,6 @@ function step() {
   return best;
 }
 
-const API = { step, score, moves, blocks, defend, setLevel: v => { level = v; } };
+const API = { discard, step, score, moves, blocks, defend, setLevel: v => { level = v; } };
 if (typeof module !== 'undefined') module.exports = API; else root.TektonAI = API;
 })(this);

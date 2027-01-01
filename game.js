@@ -76,13 +76,13 @@ const DECK_B = range(1, 100).filter(n => !DECK_A.includes(n));
 
 let G = null, rnd = Math.random, uid = 1 + Math.floor(Math.random() * 1e9);
 /* regulile meciului: se pot schimba la Host si Computer; 0 runde = fara limita */
-const DEFAULT = { minutes: 25, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false, multi: false };
-const LIMITS = { minutes: [0, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [1, 20] };
+const DEFAULT = { minutes: 20, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false, multi: true, perLine: 0 };
+const LIMITS = { minutes: [0, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [1, 20], perLine: [0, 100] };
 function tidy(r) {
   const out = Object.assign({}, DEFAULT);
   Object.keys(DEFAULT).forEach(k => {
     const v = r ? r[k] : undefined;
-    if (!LIMITS[k]) out[k] = v === true;
+    if (!LIMITS[k]) out[k] = v === undefined ? DEFAULT[k] : v === true;
     else if (Number.isFinite(v)) out[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], Math.round(v)));
   });
   return out;
@@ -119,6 +119,7 @@ const save = s => { s = s || G; return Object.assign(clone(Object.assign({}, s, 
 const upgrade = s => (s.players.forEach(p => {
   p.field.forEach(f => { if (!f.cs) { f.cs = f.c ? [f.c] : []; delete f.c; } });
   if (Array.isArray(p.deck)) Object.assign(p, pack(p.deck));
+  if (p.seed === undefined) p.seed = newSeed();
 }), s);
 const restore = s => { G = upgrade(s); };
 // ruleaza o mutare de proba, fara zaruri (Erratic nimereste)
@@ -137,7 +138,7 @@ function newGame(random, names, manual, own, rules) {
   const R_ = tidy(rules);
   G = { pending: null, manual: manual || [false, false], phase: 'start', logPh: [], cur: 0, turnNo: 0, frozenUntil: 0, winner: null, log: [], history: [], rules: tidy(rules),
     players: decks.map((d, i) => ({ name: names ? names[i] : 'Player ' + (i + 1), life: R_.life, coins: 0, mana: 0, loan: 0, turns: 0,
-      ...pack(d), hand: [], dead: [], field: [0,1,2,3].map(() => ({ cs: [], s: null, es: [] })) })) };
+      ...pack(d), seed: newSeed(), hand: [], dead: [], field: [0,1,2,3].map(() => ({ cs: [], s: null, es: [] })) })) };
   G.players.forEach(p => draw(p, 5));
   G.cur = rnd() < 0.5 ? 0 : 1;
   startTurn();
@@ -152,10 +153,19 @@ function pack(cards) {
   return { deck, left };
 }
 function takeOut(p, id) { if (!p.deck[id]) return false; if (!--p.deck[id]) delete p.deck[id]; p.left--; return true; }
-// tragi o carte la intamplare: sansa fiecareia = cate bucati mai ai din ea
+// ordinea deckului e hotarata de la inceputul meciului (seed): daca dai inapoi, tragi aceeasi carte.
+// Numarul depinde doar de seed si de cate carti au ramas, deci merge si cu un deck de un milion.
+function pick(seed, left) {
+  let h = (seed ^ Math.imul(left, 0x9E3779B1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return Math.floor(((h ^ (h >>> 16)) >>> 0) / 4294967296 * left);
+}
+const newSeed = () => Math.floor(rnd() * 4294967296) >>> 0;
+// sansa fiecarei carti = cate bucati mai ai din ea
 function draw(p, n) {
   while (n-- > 0 && p.left > 0) {
-    let r = Math.floor(rnd() * p.left);
+    let r = pick(p.seed, p.left);
     for (const id in p.deck) if ((r -= p.deck[id]) < 0) { takeOut(p, id); p.hand.push(+id); break; }
   }
 }
@@ -288,7 +298,7 @@ function drawStep() {
 }
 function toAttack() { if (G.phase === 'play') G.phase = 'attack'; }
 function endTurn() {
-  if (G.winner !== null || G.pending) return;
+  if (G.winner !== null || G.pending || G.discard) return;
   // limita de runde: castiga cine are mai multa viata; la egalitate e remiza (winner = -1)
   if (R().rounds && G.turnNo >= R().rounds * 2) {
     const [a, b] = G.players.map(p => p.life);
@@ -316,13 +326,15 @@ function blocked(li, to, c) {
   const foe = opp().field[to], up = foe.cs.filter(x => !x.tapped), targets = up.length ? up : foe.s ? [foe.s] : [];
   return targets.some(t => helpless(me().field[li], c, t.id));
 }
+// mai multe pe linie = un singur atac pe tura, cu toti odata; dupa el tura s-a terminat
+const spent = () => !!R().multi && G.attacked === G.turnNo;
 // gata de atac, fara sa ne uitam la elemente si la Blockade
 function ready(u) {
-  if (G.winner !== null || G.pending || (G.phase !== 'play' && G.phase !== 'attack')) return false;
+  if (G.winner !== null || G.pending || G.discard || (G.phase !== 'play' && G.phase !== 'attack')) return false;
   const at = where(u);
   if (!at || at.pi !== G.cur) return false;
   const { li, c } = at, p = me();
-  if (c.tapped || c.lastAtk === p.turns) return false;
+  if (c.tapped || c.lastAtk === p.turns || spent()) return false;
   const st = stats(G.cur, li, c), age = p.turns - c.born;
   if (G.turnNo <= G.frozenUntil) return false;
   if (age < (st.has('Awake') ? 0 : st.has('Sleepy') ? 2 : 1)) return false;
@@ -383,8 +395,13 @@ function attack(uids, to) {
   uids = [].concat(uids);
   if (!uids.length || new Set(uids).size !== uids.length || !uids.every(canAttack)) return false;
   const atk = uids.map(where), lanes = {};
-  atk.forEach(a => lanes[a.c.uid] = to !== undefined && reaches(a.li, to, a.c) ? to : a.li);
-  if (to !== undefined && !atk.some(a => lanes[a.c.uid] === to)) return false;
+  // `to` = o linie pentru toti cei cu Flying, sau { uid: linie } cand fiecare are linia lui
+  const each = typeof to === 'object';
+  atk.forEach(a => {
+    const want = each ? to[a.c.uid] : to;
+    lanes[a.c.uid] = want !== undefined && reaches(a.li, want, a.c) ? want : a.li;
+  });
+  if (!each && to !== undefined && !atk.some(a => lanes[a.c.uid] === to)) return false;
   // pe fiecare linie atacata, macar unul trebuie sa poata ataca singur
   if (atk.some(x => atk.filter(a => lanes[a.c.uid] === lanes[x.c.uid]).every(a => blocked(a.li, lanes[a.c.uid], a.c)))) return false;
   atk.forEach(a => {
@@ -393,6 +410,7 @@ function attack(uids, to) {
     a.c.tapped = !st.has('Untired') && !R().noTap;
   });
   G.phase = 'attack';
+  G.attacked = G.turnNo;
   G.pending = { to: lanes, uids };
   log(who(G.cur) + ' attacks with ' + atk.map(a => cref(a.pi, a.li, a.c)).join(' and ') + '.');
   const guards = u => opp().field[lanes[u]].cs.filter(c => !c.tapped);
@@ -440,7 +458,18 @@ function block(blocks, order) {
   return true;
 }
 // cine are de facut ceva acum: la aparare, adversarul celui care e la rand
-const actor = () => G.pending ? 1 - G.cur : G.cur;
+const actor = () => G.discard ? G.discard[0] : G.pending ? 1 - G.cur : G.cur;
+// cartea aleasa de cel care trebuie sa arunce
+function discard(hi) {
+  if (!G.discard || G.winner !== null) return false;
+  const pi = G.discard[0], p = G.players[pi];
+  if (!(hi >= 0 && hi < p.hand.length)) return false;
+  const out = p.hand.splice(hi, 1)[0];
+  p.dead.push(out); log(who(pi) + ' discards ' + ref(out, pi) + '.');
+  G.discard.shift();
+  if (!G.discard.length) delete G.discard;
+  return true;
+}
 
 // Ce tinta cere cartea
 function need(id) {
@@ -479,6 +508,7 @@ function check(hi, t, sac) {
   t = t || {}; sac = sac || [];
   if (!c || G.winner !== null) return "You can't do that.";
   if (G.pending) return 'Wait until the attack is resolved.';
+  if (G.discard) return 'A card has to be discarded first.';
   if (G.phase === 'attack') return "You can't play cards after attacking.";
   if (G.phase !== 'play') return 'Untap and draw a card first.';
   if (c.type === 'creature') {
@@ -487,7 +517,9 @@ function check(hi, t, sac) {
     if (p.coins + sacValue(sac) < cost(id)) return 'Not enough Soul Coins (you can sacrifice creatures).';
     if (!p.field[t.lane]) return 'Choose one of your lines.';
     // standard o singura creatura pe linie (cea sacrificata acum elibereaza locul)
-    return R().multi || p.field[t.lane].cs.every(x => sac.includes(x.uid)) ? null : 'That line already has a creature.';
+    // cate creaturi incap pe o linie (0 = oricate); cele sacrificate acum isi elibereaza locul
+    const here = p.field[t.lane].cs.filter(x => !sac.includes(x.uid)).length, room = R().multi ? R().perLine || Infinity : 1;
+    return here < room ? null : R().multi ? 'That line is full.' : 'That line already has a creature.';
   }
   if (p.mana < cost(id)) return 'Not enough Mana.';
   const own = p.field[t.lane], side = t.side === undefined ? G.cur : t.side;
@@ -550,12 +582,12 @@ function play(hi, t, sac) {
         case 'life': { const had = p.life; p.life = Math.min(R().life, p.life + 2); log(src + ' gives ' + me_ + ' +' + (p.life - had) + ' Life.'); break; }
         case 'freeze': G.frozenUntil = G.turnNo + 1; log(src + ": creatures can't attack this round."); break;
         case 'strike': [p, o].forEach(x => x.field[t.lane].cs.forEach(v => { v.wounds++; log(ref(id, G.cur) + ': 1 damage to ' + cref(G.players.indexOf(x), t.lane, v) + '.'); })); break;
-        case 'discard': [1 - G.cur, G.cur].forEach(i => {
-          const x = G.players[i];
-          if (!x.hand.length) return;
-          const out = x.hand.splice(Math.floor(rnd() * x.hand.length), 1)[0];
-          x.dead.push(out); log(who(i) + ' discards ' + ref(out, i) + '.');
-        }); break;
+        // fiecare isi alege singur cartea: intai cel care a jucat-o, apoi adversarul
+        case 'discard': {
+          const who_ = [G.cur, 1 - G.cur].filter(i => G.players[i].hand.length);
+          if (who_.length) G.discard = who_;
+          break;
+        }
         case 'burrow': {
           const z = tp.field[t.lane], m = p.field[t.lane];
           const take = (slot_, owner, x) => { slot_.cs.splice(slot_.cs.indexOf(x), 1); owner.dead.push(x.id, ...x.arts); };
@@ -602,6 +634,6 @@ function play(hi, t, sac) {
   cleanup();
   return null;
 }
-const API = { block, canBlock, actor, where, find, DEFAULT, tidy, custom, cost, plain, blocked, shielded, untap, toUntap, drawStep, toAttack, save, restore, simulate, CARDS, DECK_A, DECK_B, newGame, endTurn, attack, canAttack, play, check, need, stats, enchantApplies, sacValue, sacrifice, fresh, get G() { return G; } };
+const API = { discard, spent, block, canBlock, actor, where, find, DEFAULT, tidy, custom, cost, plain, blocked, shielded, untap, toUntap, drawStep, toAttack, save, restore, simulate, CARDS, DECK_A, DECK_B, newGame, endTurn, attack, canAttack, play, check, need, stats, enchantApplies, sacValue, sacrifice, fresh, get G() { return G; } };
 if (typeof module !== 'undefined') module.exports = API; else root.Tekton = API;
 })(this);

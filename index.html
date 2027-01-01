@@ -5,34 +5,42 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:radial-gradient(circle at 45% 50%,#232031,var(--bg) 70%);color:var(--txt);font:14px "Segoe UI",sans-serif;height:100vh;overflow:hidden;display:grid;grid-template-columns:100vw;grid-template-rows:100vh;user-select:none}
 main{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:var(--ch) var(--ch) 2px var(--ch) var(--ch);gap:6px calc(var(--ch) - var(--cw) + 6px);justify-content:center;align-content:center}
-main.multi{padding-left:calc((var(--ch) - var(--cw))/2)}
-#links{position:fixed;inset:0;width:100vw;height:100vh;z-index:6;pointer-events:none}
-#links line{stroke:var(--gold);stroke-width:4;stroke-linecap:round}
-#links circle{fill:var(--gold)}
-#links text{fill:#14121a;font-size:16px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+main{padding-left:calc((var(--ch) - var(--cw))/2)}
 .slot{width:var(--cw);height:var(--ch);border:1px dashed var(--line);border-radius:6px;position:relative;display:flex;align-items:center;justify-content:center;color:#5d576e;font-size:10px;text-align:center}
-.slot img,.hand img{width:100%;height:100%;border-radius:5px;display:block}
-.slot.ok{border:2px solid var(--gold);cursor:pointer;box-shadow:0 0 10px #d9b36c66}
-.slot.can{box-shadow:0 0 12px 2px #6fd08c;cursor:pointer}
+.slot img,.hand img{width:100%;height:100%;border-radius:6px;display:block}
+.slot.ok{border:2px solid var(--gold);cursor:pointer}
+.slot.can{box-shadow:0 0 0 2px var(--gold);cursor:pointer}
 .slot.sac img{filter:brightness(.4) sepia(1)}
 .slot.tapped .card{transform:rotate(90deg)}
-.slot{z-index:0}
+main{isolation:isolate}
+/* patratele de pe teren: cartea ramane la fel, patratul e desenat in spatele ei (si al cartilor de dedesubt) */
+.slot.sq{border-color:transparent}
+.slot.sq::before{content:'';position:absolute;top:-1px;bottom:-1px;left:calc((var(--cw) - var(--ch))/2);right:calc((var(--cw) - var(--ch))/2);border:1px dashed var(--line);border-radius:6px;background:#ffffff05;z-index:-9}
+.slot.sq.ok{border-color:transparent}
+.slot.sq.ok::before{border:2px solid var(--gold)}
+.slot.sq.can{box-shadow:none}
+.slot.sq.can::before{border:2px solid var(--gold)}
 /* creaturi: un patrat pe fiecare linie, cartile stau unde le pui */
-.slot.zone{width:var(--ch);justify-self:center;background:#ffffff05}
+.slot.zone{width:var(--ch);justify-self:center}
+.slot.sq.zone::before{left:-1px;right:-1px}
+main .pile{border-color:transparent}
+main .pile::before{content:'';position:absolute;inset:-1px;border:1px dashed var(--line);border-radius:6px;z-index:-9}
+main .pile.ok::before{border:2px solid var(--gold)}
 .cr{position:absolute;top:0;width:var(--cw);height:var(--ch);cursor:pointer;z-index:1;isolation:isolate;border-radius:6px}
-.cr:hover{z-index:4!important}
+.cr:hover{z-index:40!important}
 main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
-.cr img{width:100%;height:100%;border-radius:5px;display:block}
+.cr img{width:100%;height:100%;border-radius:6px;display:block}
 .cr.tapped>.card,.cr.tapped>.under>.card{transform:rotate(90deg)}
-.cr.ok{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
+main .cr.ok>.card{box-shadow:0 0 0 2px var(--gold)}
 .cr.pick{transform:translateY(-6px)}
+main .cr.can>.card{box-shadow:0 0 0 2px var(--gold)}
+main .cr.glow>.card{box-shadow:0 0 0 2px var(--gold)}
 .cr.tapped{pointer-events:none;box-shadow:none!important}
 .cr.tapped>.card,.cr.tapped>.under>.card{pointer-events:auto}
-.cr.tapped.ok>.card{box-shadow:0 0 0 2px var(--gold),0 0 10px #d9b36c99}
 .cr.sac>.card img{filter:brightness(.4) sepia(1)}
 .cr>.tag{position:absolute;left:28px;top:38%;transform:translateX(-50%);z-index:3;min-width:2em;padding:3px 8px;border-radius:20px;background:#000d;color:#fff;font-size:13px;text-align:center;border:2px solid var(--gold);pointer-events:none}
 .cr.foe>.tag{border-color:#ff6b6b}
-.card{position:relative;width:100%;height:100%}
+.card{position:relative;width:100%;height:100%;border-radius:6px}
 .under{position:absolute;inset:0;z-index:-1;cursor:pointer}
 .under img{filter:brightness(.8);box-shadow:0 0 5px #000a}
 .face{position:absolute;inset:0;container-type:size;pointer-events:none}
@@ -52,13 +60,13 @@ main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
 /* cartea marita: mouse deasupra = dreapta sus; click dreapta = pe mijloc */
 #zoom{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000b;cursor:pointer}
 #zoom[hidden]{display:none}
-#deadview{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;background:#000b}
-#deadview[hidden]{display:none}
-#deadview>div{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:92vw;max-height:90vh;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-#deadview h2{margin:0;font-size:18px}
-#deadview .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;overflow:auto;min-height:0;max-width:min(92vw,calc(6 * var(--cw) + 60px))}
-#deadview .cards>div{width:var(--cw);height:var(--ch);flex:none;cursor:pointer}
-#deadview .cards img{width:100%;height:100%;border-radius:5px;display:block}
+:is(#deadview,#discard){position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;background:#000b}
+:is(#deadview,#discard)[hidden]{display:none}
+:is(#deadview,#discard)>div{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:92vw;max-height:90vh;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+:is(#deadview,#discard) h2{margin:0;font-size:18px}
+:is(#deadview,#discard) .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;overflow:auto;min-height:0;max-width:min(92vw,calc(6 * var(--cw) + 60px))}
+:is(#deadview,#discard) .cards>div{width:var(--cw);height:var(--ch);flex:none;cursor:pointer}
+:is(#deadview,#discard) .cards img{width:100%;height:100%;border-radius:5px;display:block}
 #zoom .bigcard{--bh:min(80vh,125vw);margin:0}
 #zoom #info{font-size:14px;max-width:min(420px,90vw);text-align:center}
 .name{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;white-space:nowrap;font-size:10px;color:var(--txt);background:#000a;border-radius:4px;padding:1px 6px;pointer-events:none}
@@ -84,7 +92,7 @@ main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
 .opphand img{position:absolute;bottom:0;left:50%;width:var(--cw);height:var(--ch);margin-left:calc(var(--cw)/-2);object-fit:cover;border-radius:6px;transform:rotate(180deg);opacity:.8}
 .hand{align-items:flex-end}
 .hand img{pointer-events:none}
-.hand>div.sel img{transform:translateY(-14px);box-shadow:0 0 14px var(--gold)}
+.hand>div.sel img{transform:translateY(-14px);box-shadow:0 0 0 2px var(--gold)}
 .hand{gap:0}
 .hand>div{flex-basis:calc(var(--hw) + 6px)}
 .hand>div{transition:height var(--lift,.3s) ease}
@@ -130,7 +138,7 @@ button:disabled{opacity:.4;cursor:default}
 #side .bigcard{width:100%;margin:0}
 .phase{color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:1px}
 .guide #msg:not(:empty)+.hint{display:none}
-.pile.ok{border:2px solid var(--gold);box-shadow:0 0 14px var(--gold);cursor:pointer}
+.pile.ok{border:2px solid var(--gold);cursor:pointer}
 .pile.ok img{opacity:1}
 #report{position:fixed;inset:0;background:#0d0b12;z-index:11;overflow:auto;padding:24px;user-select:text}
 #report[hidden]{display:none}
@@ -172,6 +180,11 @@ button:disabled{opacity:.4;cursor:default}
 #cover .field{display:flex;align-items:center;justify-content:center;gap:6px;background:#2e2a3b;border:1px solid var(--gold);border-radius:6px;padding:7px;font-size:16px;cursor:text}
 #cover .field input[type=number]{appearance:textfield;-moz-appearance:textfield}
 #cover .field input::-webkit-inner-spin-button,#cover .field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+/* 3 reguli pe rand, toate la fel de mari */
+#cover .page:has(.rules){width:min(1040px,94vw)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:18px 10px;text-align:left;margin-top:12px}
+#cover .rules .field{min-height:52px;gap:8px}
+#cover .rules .field input,#cover .rules .field button{width:64px!important;min-width:64px!important;flex:none;margin:0;padding:4px 0;text-align:center}
 #cover .field input{width:64px;font-size:16px;letter-spacing:0;padding:3px 6px;text-transform:none}
 #cover:has(.page),#cover:has(.builder){justify-content:flex-start;padding-top:14px;gap:12px}
 #cover:has(.page) .logo,#cover:has(.builder) .logo{display:none}
@@ -341,6 +354,7 @@ if (top === self && matchMedia('(pointer: coarse)').matches) {
 <div id="guide" class="guide"><div class="phase"></div><div id="msg"></div><div class="hint"></div></div>
 <div hidden><button id="end">Skip</button></div>
 <div id="deadview" hidden></div>
+<div id="discard" hidden></div>
 <div id="cover"></div>
 <div id="report" hidden></div>
 <button id="esc">Back</button>
@@ -358,7 +372,7 @@ const src = id => 'carti/' + String(id).padStart(3, '0') + '.jpg';
 const HELP = { Awake:'can attack immediately', Tired:'stays tapped for one extra turn', Slip:'50% chance to deflect each attack', Erratic:'50% chance to deal no damage', Fast:'strikes first', Slow:'strikes last', Sleepy:"can't attack for two rounds", Untired:"doesn't tap: can still defend after attacking", Blockade:"once attacked, it and its line can't be attacked again until the round after next", Sick:'loses 1 health each round', Flying:'can attack any line', Fear:'attacks only after being attacked', Sacrificed:'double damage if it dies blocking', Unyielding:"only wounds if attack > target's health", Bulk:'only wounded by attack > its health' };
 let sel = null, sac = [], first = null;
 // atk = creaturile alese sa atace; picks = [[uid aparator, uid atacator]] in ordinea alegerii; aim = prima jumatate a unei perechi
-let atk = [], picks = [], aim = null;
+let atk = [], picks = [], aim = null, pend = null, dest = {};   // pend = Flying care asteapta linia; dest = { uid: linie }
 const isMulti = () => !!(T.G.rules || T.DEFAULT).multi;
 let crWas = {};
 let vsAI = false, busy = false, timer = null;
@@ -437,7 +451,7 @@ function info(id, st, wounds) {
 }
 function el(cls, html) { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; return d; }
 function say(t) { msgEl.textContent = t || ''; }
-function reset() { sel = null; sac = []; first = null; atk = []; aim = null; }
+function reset() { sel = null; sac = []; first = null; atk = []; aim = null; pend = null; dest = {}; }
 // cine e la calculator cand nu e randul lui de nimic
 const settle = () => { busy = online ? T.actor() !== online.me : vsAI && T.actor() === BOT; };
 // contra computerului trecutul e de antrenament: daca muti altfel, meciul continua de acolo
@@ -448,6 +462,8 @@ const defending = () => !!T.G.pending && !busy && !watching();
 function tryPlay(t) {
   const err = T.play(sel, t, sac);
   if (err) say(err); else { reset(); say(''); }
+  // dupa un discard s-ar putea sa aleaga calculatorul sau adversarul
+  if (!err && T.G.discard) return after();
   render();
 }
 function whyBlocked(u, to) {
@@ -461,12 +477,20 @@ function after() {
   if (vsAI && busy && !online && T.G.winner === null) { clearTimeout(timer); timer = setTimeout(botStep, stepDelay()); }
 }
 function doAttack(to) {
-  const who = atk.slice();
-  if (T.attack(who, to)) { reset(); say(''); return after(); }
-  const lane = u => { const a = T.where(u); return to !== undefined && T.stats(T.G.cur, a.li, a.c).has('Flying') ? to : a.li; };
+  const who = atk.slice(), lanes = to === undefined ? Object.assign({}, dest) : to;
+  if (T.attack(who, lanes)) { reset(); say(''); return after(); }
+  const lane = u => { const a = T.where(u), want = typeof lanes === 'object' ? lanes[u] : lanes; return want !== undefined && T.stats(T.G.cur, a.li, a.c).has('Flying') ? want : a.li; };
   const stuck = who.find(u => T.blocked(T.where(u).li, lane(u), T.where(u).c));
   say(stuck !== undefined ? whyBlocked(stuck, lane(stuck)) : "That attack isn't allowed (only Flying attacks another line).");
   render();
+}
+// linia aleasa pentru creatura Flying care asteapta
+function setLane(li) {
+  const u = pend, a = T.where(u);
+  if (T.blocked(a.li, li, a.c)) return say(whyBlocked(u, li));
+  pend = null; dest[u] = li;
+  if (!isMulti()) { atk = [u]; return doAttack(); }
+  atk.push(u); say(''); render();
 }
 function doBlock() {
   const blocks = {};
@@ -491,28 +515,42 @@ function guard(side, li, u) {
     return render();
   }
   if (T.where(u).c.tapped) return say("A tapped creature can't block.");
-  if (aim !== null && p.uids.includes(aim)) give(aim, u);
+  // un singur atacator pe linia ei = e clar pe cine opreste; alegi doar cand sunt doi sau mai multi
+  const here = p.uids.filter(a => p.to[a] === li);
+  if (aim !== null && here.includes(aim)) give(aim, u);
   else if (picks.some(x => x[0] === u)) { picks = picks.filter(x => x[0] !== u); aim = null; say(''); }
+  else if (here.length === 1) give(here[0], u);
   else { aim = aim === u ? null : u; say(aim ? 'Now click the attacker it should block.' : ''); }
   render();
 }
-// linie de la fiecare aparator ales la atacatorul lui
+// aparatorii alesi urca spre atacator pana le trece titlul de linia aurie, in evantai, in ordinea in care apara
+let moved = new Set();
+// nu mai ai cu cine apara in plus
+const allBlocking = () => Object.values(T.G.pending.to).every(li => T.G.players[1 - T.G.cur].field[li].cs.every(c => c.tapped || picks.some(x => x[0] === c.uid)));
 function drawBlocks() {
-  $('links')?.remove();
-  if (!picks.length || !defending()) return;
-  const mid = u => { const r = q(`.cr[data-u="${u}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.id = 'links';
-  const order = [...new Set(picks.map(p => p[1]))];
-  svg.innerHTML = picks.map(([d, a]) => { const [x1, y1] = mid(d), [x2, y2] = mid(a), x = (x1 + x2) / 2, y = (y1 + y2) / 2;
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x2}" cy="${y2}" r="9"/><circle cx="${x}" cy="${y}" r="13"/><text x="${x}" y="${y}">${order.indexOf(a) + 1}</text>`; }).join('');
-  $('board').append(svg);
+  if (!picks.length || !defending()) { moved = new Set(); return; }
+  const G = T.G, p = G.pending, down = 1 - G.cur === view(), order = [...new Set(picks.map(x => x[1]))];
+  const byLane = {};
+  order.forEach(a => picks.filter(x => x[1] === a).forEach(([d]) => (byLane[p.to[a]] = byLane[p.to[a]] || []).push(d)));
+  Object.values(byLane).forEach(list => list.forEach((d, i) => {
+    const card = q(`.cr[data-u="${d}"]`), from = card.getBoundingClientRect();
+    card.style.left = `calc((var(--ch) - var(--cw)) * ${list.length > 1 ? i / (list.length - 1) : .5})`;
+    card.style.top = `calc((var(--ch) * .1 + 8px) * ${down ? -1 : 1})`;
+    card.style.zIndex = 5 + i;
+    // doar cand e abia aleasa: aluneca de la locul ei
+    if (!moved.has(d) && animSec > 0) {
+      const now = card.getBoundingClientRect();
+      card.animate([{ transform: `translate(${from.left - now.left}px, ${from.top - now.top}px)` }, { transform: 'none' }], { duration: Math.min(animSec, .6) * 1000, easing: 'ease-in-out' });
+    }
+  }));
+  moved = new Set(picks.map(x => x[0]));
 }
 function tryPlayOn(li, u, x) {
   const need = T.need(T.G.players[T.G.cur].hand[sel]);
   if (need === 'lane') {
     // clic pe o creatura proprie cand nu ai destule monede = o sacrifici
-    const one = !(T.G.rules || T.DEFAULT).multi;
+    // linia plina (o singura creatura, sau limita din reguli): sacrifici una ca sa faci loc
+    const R = T.G.rules || T.DEFAULT, one = !R.multi || R.perLine > 0 && T.G.players[T.G.cur].field[li].cs.length >= R.perLine;
     if (u && (one || sac.includes(u) || T.G.players[T.G.cur].coins + T.sacValue(sac) < T.cost(T.G.players[T.G.cur].hand[sel]))) {
       // al doilea clic pe creatura marcata pune cartea noua in locul ei
       if (one && sac.includes(u) && T.check(sel, { lane: li }, sac) === null) return tryPlay({ lane: li, x });
@@ -538,18 +576,19 @@ function click(side, li, zone, u, x) {
   if (G.phase === 'untap') { if (mine && u && T.untap(u)) say(''); return render(); }
   if (G.phase === 'draw') { say('Draw a card from your deck first.'); return; }
   if (sel === null) {
-    if (atk.length && !mine) return doAttack(li);
+    // Flying: intai ii alegi linia, abia apoi poti alege altceva
+    if (pend !== null) {
+      if (u === pend) { pend = null; say(''); return render(); }
+      if (mine) return say('Choose a line for the Flying creature first.');
+      return setLane(li);
+    }
     if (mine && u) {
-      if (atk.includes(u)) { atk.splice(atk.indexOf(u), 1); say(''); return render(); }
+      if (atk.includes(u)) { atk.splice(atk.indexOf(u), 1); delete dest[u]; say(''); return render(); }
       if (!T.canAttack(u)) { say(T.blocked(li, li, T.where(u).c) ? whyBlocked(u, li) : "This creature can't attack right now."); return render(); }
-      // clasic: un tap si ataca (Flying alege intai linia)
-      if (!isMulti()) {
-        atk = [u];
-        if (!T.stats(side, li, u).has('Flying')) return doAttack(li);
-        say('Flying: click the line to attack.'); return render();
-      }
-      atk.push(u);
-      say(T.stats(side, li, u).has('Flying') ? 'Flying: click the line to attack, or press Attack.' : '');
+      if (T.stats(side, li, u).has('Flying')) { pend = u; say('Flying: click the line to attack.'); return render(); }
+      // clasic: un tap si ataca
+      if (!isMulti()) { atk = [u]; return doAttack(li); }
+      atk.push(u); say('');
     }
     return render();
   }
@@ -577,8 +616,19 @@ function drop(side, li, zone, u, x) {
   const G = T.G, mine = side === G.cur;
   if (sel === null) {
     if (thrown === null || G.pending) return;
-    if (!mine) { if (atk.length) doAttack(li); return; }
-    return;
+    if (mine) return;
+    const a = T.where(thrown);
+    thrown = null;
+    if (!a) return render();
+    const u = a.c.uid;
+    if (!isMulti()) { atk = [u]; dest = { [u]: li }; return doAttack(li); }
+    // mai multe pe linie: tragerea doar o alege (si ii da linia, cu Flying); ataci din buton
+    if (!atk.includes(u)) atk.push(u);
+    if (T.stats(T.G.cur, a.li, a.c).has('Flying')) {
+      if (T.blocked(a.li, li, a.c)) { atk.splice(atk.indexOf(u), 1); say(whyBlocked(u, li)); }
+      else dest[u] = li;
+    }
+    return render();
   }
   if (T.need(G.players[G.cur].hand[sel]) === 'none') return tryPlay({});
   click(side, li, zone, u, x);
@@ -597,9 +647,9 @@ function isTarget(side, li, zone, u) {
   }
   if (G.phase === 'untap') return !!u && T.toUntap().includes(u);
   if (sel === null) {
-    const all = atk.map(a => T.where(a));
     // doar cu Flying ai de ales linia, deci doar atunci se aprind liniile adversarului
-    return !mine && !u && all.some(a => a && T.stats(G.cur, a.li, a.c).has('Flying') && !T.blocked(a.li, li, a.c));
+    const f = pend !== null ? pend : thrown, a = f !== null && T.where(f);
+    return !!a && !mine && !u && T.stats(G.cur, a.li, a.c).has('Flying') && !T.blocked(a.li, li, a.c);
   }
   const id = p.hand[sel], n = T.need(id);
   if (n === 'lane') return mine && zone === 'c' && !u && T.check(sel, { lane: li }, sac) === null;
@@ -647,6 +697,17 @@ function arrange(d, i, n, t, tapped, mixed) {
   d.style.top = `calc((${free}) * ${row - .5})`;
   d.style.zIndex = 2;
 }
+function glows(side, li, c) {
+  const G = T.G, p = G.pending;
+  if (p) {
+    const lanes = Object.values(p.to);
+    if (side === G.cur) return aim !== null && !p.uids.includes(aim) && p.uids.includes(c.uid) && T.where(aim)?.li === p.to[c.uid];
+    return !c.tapped && lanes.includes(li) && !picks.some(x => x[0] === c.uid);
+  }
+  return G.phase === 'untap' && side === G.cur && T.toUntap().includes(c.uid);
+}
+// si cele Untired se culca cat timp ataca (altfel nu se intelege); dupa atac se ridica inapoi
+const isDown = (side, li, c) => c.tapped || (atk.includes(c.uid) || c.uid === pend || !!T.G.pending?.uids.includes(c.uid)) && !(T.G.rules || T.DEFAULT).noTap;
 // o creatura in patratul liniei ei
 function creatureEl(side, li, c) {
   const G = T.G, slot = G.players[side].field[li], d = el('cr'), mine = side === G.cur;
@@ -654,7 +715,7 @@ function creatureEl(side, li, c) {
   const st = T.stats(side, li, c);
   if (isMulti()) {
     // in tap = deja in tap sau aleasa acum pentru atac
-    const down = slot.cs.filter(o => o.tapped || atk.includes(o.uid) && !(T.G.rules || T.DEFAULT).noTap && !T.stats(side, li, o).has('Untired'));
+    const down = slot.cs.filter(o => isDown(side, li, o));
     arrange(d, slot.cs.indexOf(c), slot.cs.length, { i: down.indexOf(c), n: down.length }, down.includes(c), down.length < slot.cs.length);
   }
   d.append(wrap(c.id, face(c.id, st, c.wounds)));
@@ -664,15 +725,19 @@ function creatureEl(side, li, c) {
   };
   underneath(d, c.arts, show);
   // cea aleasa pentru atac se vede deja in tap
-  if (c.tapped || atk.includes(c.uid) && !T.stats(side, li, c).has('Untired') && !(T.G.rules || T.DEFAULT).noTap) d.classList.add('tapped');
+  if (isDown(side, li, c)) d.classList.add('tapped');
   const fights = mine && !busy && !G.pending && sel === null && T.canAttack(c.uid);
   if (fights) d.classList.add('can');
+  // aura: ce poti face acum cu cartea asta (untap, atac, aparare)
+  if (!busy && !watching() && sel === null && (G.pending || G.phase === 'untap') && glows(side, li, c)) d.classList.add('glow');
+  // cine ataca are contur, si in tap si in picioare (Untired nu se culca, altfel nu s-ar vedea ca ataca)
+  if (atk.includes(c.uid) || pend === c.uid || G.pending?.uids.includes(c.uid)) d.classList.add('glow');
   if (mine && sac.includes(c.uid)) d.classList.add('sac');
   if (G.pending) {
-    // atacatorii sunt in tap si incadrati cu rosu; cine apara pe cine se vede din liniile trase (drawBlocks)
+    // atacatorii sunt in tap; cine apara pe cine se vede din titlurile puse langa linia aurie (drawBlocks)
     if (G.pending.uids.includes(c.uid)) d.classList.add('foe');
-    if (aim === c.uid || picks.some(p => p[0] === c.uid)) d.classList.add('pick');
-  } else if (atk.includes(c.uid) || first === c.uid) d.classList.add('pick');
+    if (aim === c.uid) d.classList.add('pick');
+  } else if (atk.includes(c.uid) || first === c.uid || pend === c.uid) d.classList.add('pick');
   // o creatura proprie poate fi trasa: spre adversar ca sa atace, peste Dead ca s-o sacrifici, sau mutata in patrat
   if (!TOUCH && mine && !busy && !G.pending && sel === null && (fights || G.phase === 'play' || G.phase === 'attack')) {
     d.draggable = true;
@@ -691,12 +756,12 @@ function creatureEl(side, li, c) {
   return d;
 }
 function slotEl(side, li, zone) {
-  const G = T.G, slot = G.players[side].field[li], d = el(zone === 'c' && isMulti() ? 'slot zone' : 'slot');
+  const G = T.G, slot = G.players[side].field[li], d = el(zone === 'c' && isMulti() ? 'slot sq zone' : 'slot sq');
   d.dataset.pos = side + '-' + li + '-' + zone;
   if (zone === 'c') {
     const n = slot.cs.length;
     slot.cs.forEach(c => d.append(creatureEl(side, li, c)));
-    if (!n) d.textContent = isMulti() ? 'Creatures' : 'Creature & Artifact';
+    if (!n) d.textContent = 'Creatures';
   } else {
     const top = slot.es[slot.es.length - 1], card = slot.s || top;
     if (card) {
@@ -711,7 +776,7 @@ function slotEl(side, li, zone) {
       };
       underneath(d, under.slice(0, slot.s ? undefined : -1), show);
       d.onmouseenter = show;
-    } else d.textContent = 'Structure & Enchantment';
+    } else d.textContent = 'Structure';
     d.onmouseleave = hide;
   }
   if (isTarget(side, li, zone, null)) d.classList.add('ok');
@@ -757,6 +822,22 @@ function showDead(pi) {
   box.hidden = false;
 }
 const closeDead = () => { $('deadview').hidden = true; };
+// discard: cel care trebuie sa arunce isi alege singur cartea din mana
+function drawDiscard() {
+  const G = T.G, box = $('discard');
+  if (!G.discard || G.winner !== null || busy || watching()) { box.hidden = true; return; }
+  const pi = G.discard[0];
+  closeDead();
+  box.innerHTML = `<div><h2>${nameHtml(pi)} · Choose a card to discard</h2><div class="cards"></div></div>`;
+  G.players[pi].hand.forEach((id, i) => {
+    const d = el('', `<img src="${src(id)}" draggable="false">`);
+    d.onmouseenter = () => info(id);
+    d.onmouseleave = hide;
+    d.onclick = () => { if (!T.discard(i)) return; hide(); box.hidden = true; reset(); say(''); after(); };
+    box.querySelector('.cards').append(d);
+  });
+  box.hidden = false;
+}
 $('deadview').onclick = e => { if (e.target === $('deadview') || e.target.tagName === 'BUTTON') closeDead(); };
 function pile(label, count, pi) {
   const full = label === 'Deck' && count > 0;
@@ -829,9 +910,22 @@ function autoAttack() {
 }
 function autoStep() {
   const G = T.G;
-  if (busy || G.winner !== null || atk.length || !$('cover').hidden) return;
+  if (busy || G.winner !== null || G.discard || pend !== null || !$('cover').hidden) return;
+  // atacul cu mai multe pe linie incheie tura, imediat ce s-a calculat apararea
+  if (!G.pending && T.spent()) { reset(); endBtn.onclick(); return; }
+  if (atk.length) {
+    // toate cele care pot ataca sunt alese: pleaca singur, chiar daca mai ai carti in mana
+    if (auto.skip && !G.pending && sel === null && ready().flat().every(u => atk.includes(u))) doAttack();
+    return;
+  }
   // cu Auto attack pornit te si aperi automat
-  if (G.pending) { if (auto.attack && !watching()) { T.block(TektonAI.blocks()); picks = []; aim = null; say(''); after(); } return; }
+  if (G.pending) {
+    if (watching()) return;
+    if (auto.attack) { T.block(TektonAI.blocks()); picks = []; aim = null; say(''); after(); }
+    // ai pus in aparare tot ce se putea: nu mai are rost sa apesi Block
+    else if (auto.skip && picks.length && allBlocking()) doBlock();
+    return;
+  }
   if (G.phase === 'untap') { if (auto.untap) { T.untap(T.toUntap()[0]); render(); } return; }
   if (G.phase === 'draw') { if (auto.draw) { T.drawStep(); render(); } return; }
   if (hasPlay()) return;
@@ -911,7 +1005,7 @@ function snap() {
   const items = {};
   T.G.players.forEach((p, pi) => p.field.forEach((s, li) => {
     const put = (key, zone, id, more) => items[key] = Object.assign({ pi, li, zone, id }, more);
-    s.cs.forEach(c => { put('c' + c.uid, 'c', c.id, { u: c.uid, tapped: c.tapped, wounds: c.wounds }); c.arts.forEach((id, k) => put('a' + c.uid + ':' + k, 'c', id, { u: c.uid, under: true })); });
+    s.cs.forEach(c => { put('c' + c.uid, 'c', c.id, { u: c.uid, tapped: isDown(pi, li, c), wounds: c.wounds, swung: c.lastAtk }); c.arts.forEach((id, k) => put('a' + c.uid + ':' + k, 'c', id, { u: c.uid, under: true })); });
     if (s.s) put('s' + pi + ':' + s.s.id, 's', s.s.id, { wounds: s.s.wounds });
     s.es.forEach(e => put('e' + pi + ':' + li + ':' + e.id + ':' + e.placed, 's', e.id, { under: !!s.s }));
   }));
@@ -965,7 +1059,8 @@ function animate(was, handWas) {
     const oppCard = () => rectOf(q(`.opphand > div:nth-child(${Math.ceil(G.players[1 - a].hand.length / 2) || 1}) img`)) || { left: innerWidth / 2 - 40, top: -100, width: 80, height: 112 };
     const fromHand = (pi, id) => !moving || byHand(pi) ? null : pi === a ? handWas[was.pl[pi].hand.indexOf(id)] : oppCard();
     // puse pe masa sau mutate
-    Object.entries(now.items).forEach(([key, it]) => {
+    // cartile de dedesubt intai, ca in zbor sa stea sub creatura lor
+    Object.entries(now.items).sort((x, y) => !!y[1].under - !!x[1].under).forEach(([key, it]) => {
       const old = was.items[key], target = slotCard(it);
       if (!old) {
         play('move'); play('place', byHand(it.pi) ? 0 : land);
@@ -973,6 +1068,9 @@ function animate(was, handWas) {
         const beneath = () => q(spotOf(it) + ` > .under[data-id="${it.id}"]`);
         if (from && it.under && beneath()) fly(from, beneath, image(src(it.id))(), true, 0, null, true);
         else if (from) fly(from, target, image(src(it.id))(), true);
+      } else if (it.under && it.u !== undefined && (old.pi !== it.pi || old.li !== it.li)) {
+        // artefactele pleaca odata cu creatura lor
+        if (moving) fly(crWas[it.u], () => q(spotOf(it) + ` > .under[data-id="${it.id}"]`), image(src(it.id))(), true);
       } else if (!it.under && (old.pi !== it.pi || old.li !== it.li)) {
         play('move');
         const t = target();
@@ -981,6 +1079,11 @@ function animate(was, handWas) {
         play('tap');
         const slot = q(spotOf(it));
         if (slot && moving) slot.querySelectorAll('.card').forEach(t => t.animate([{ transform: `rotate(${old.tapped ? 90 : 0}deg)` }, { transform: `rotate(${it.tapped ? 90 : 0}deg)` }], { duration: animSec * 1000, easing: 'ease-in-out' }));
+      } else if (!it.under && it.swung > old.swung && !it.tapped && !(G.rules || T.DEFAULT).noTap) {
+        // atac rezolvat pe loc cu o carte Untired: se culca si se ridica la loc
+        play('tap');
+        const slot = q(spotOf(it));
+        if (slot && moving) slot.querySelectorAll('.card').forEach(t => t.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)', offset: .35 }, { transform: 'rotate(90deg)', offset: .65 }, { transform: 'rotate(0deg)' }], { duration: Math.max(animSec, .8) * 1000, easing: 'ease-in-out' }));
       }
     });
     const gone = Object.entries(was.items).filter(([key]) => !now.items[key]).map(x => x[1]);
@@ -1029,6 +1132,7 @@ function render() {
   board.querySelectorAll('.cr').forEach(c => { crWas[c.dataset.u] = rectOf(c); });
   if (!G.pending) picks = [];
   atk = atk.filter(u => T.where(u));
+  if (pend !== null && !T.where(pend)) pend = null;
   board.textContent = '';
   board.classList.toggle('multi', isMulti());
   if (!busy) hide();
@@ -1048,12 +1152,13 @@ function render() {
   const defend = defending();
   if (defend) {
     guide.firstElementChild.textContent = 'Defend';
-    guide.lastElementChild.textContent = 'Click your creature, then the attacker. Fights follow your pick order.';
+    guide.lastElementChild.textContent = 'Click your creatures to block. With two attackers on a line, click the attacker too.';
   } else if (G.pending) {
     guide.firstElementChild.textContent = 'Attack';
     guide.lastElementChild.textContent = 'Your opponent chooses who blocks.';
-  } else if (atk.length && !busy) guide.lastElementChild.textContent = atk.every(u => { const a = T.where(u); return a && T.stats(G.cur, a.li, a.c).has('Flying'); }) ? 'Flying: click the line to attack, or press Attack.' : 'Pick creatures from any line, then press Attack.';
-  endBtn.textContent = defend ? (picks.length ? 'Block' : 'Skip') : atk.length ? 'Attack' : 'Skip';
+  } else if (atk.length && !busy) guide.lastElementChild.textContent = atk.every(u => { const a = T.where(u); return a && T.stats(G.cur, a.li, a.c).has('Flying'); }) ? 'Press Attack.' : 'Pick creatures from any line, then press Attack.';
+  if (pend !== null && !busy) guide.lastElementChild.textContent = 'Flying: click the line to attack.';
+  endBtn.textContent = defend ? (picks.length ? 'Block' : 'Skip') : atk.length || pend !== null ? 'Attack' : 'Skip';
   if (replay) {
     guide.firstElementChild.textContent = practice() ? 'Practice' : 'Replay';
     guide.lastElementChild.textContent = practice() ? 'Practice: make a different move to change the match, or press the middle button to go back.'
@@ -1062,6 +1167,8 @@ function render() {
   }
   left.append(top, endBtn, bottom); board.append(left);
   reviewBar();
+  drawDiscard();
+  if (G.discard) { guide.firstElementChild.textContent = 'Discard'; guide.lastElementChild.textContent = busy ? 'Your opponent is choosing a card to discard…' : 'Choose a card to discard.'; }
   const myDeck = pile('Deck', p.left, a);
   if (G.phase === 'draw' && !busy && !G.pending) {
     myDeck.classList.add('ok');
@@ -1118,7 +1225,7 @@ function render() {
   animate(was, handWas);
   drawBlocks();
   renderLog();
-  endBtn.disabled = busy && !practice();
+  endBtn.disabled = (busy || !!G.discard) && !practice();
   if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
   if (frame !== frames[frames.length - 1]) frames.push(frame);
@@ -1132,7 +1239,7 @@ function cover(title, label, fn) {
   c.querySelector('button').onclick = () => { c.hidden = true; fn(); };
 }
 let rec = [], turnRec = null;
-/* ---------- ceasul: 25 de minute de fiecare ---------- */
+/* ---------- ceasul: minutele din reguli, pentru fiecare ---------- */
 // 0 minute = fara limita de timp
 const limit = () => ((T.G && T.G.rules) || T.DEFAULT).minutes * 60000 || 1e12;
 let clock = [limit(), limit()], timing = false, ticked = 0;
@@ -1150,7 +1257,7 @@ setInterval(() => {
   // contra calculatorului ceasul sta cat esti in pauza; online merge oricum
   if (!timing || !G || G.winner !== null || (!online && !$('cover').hidden)) return;
   // cat astepti adversarul, ceasul tau sta; al lui merge
-  const pi = G.pending ? 1 - G.cur : G.cur;
+  const pi = G.discard ? G.discard[0] : G.pending ? 1 - G.cur : G.cur;
   if (online && online.waiting && pi === online.me) return;
   clock[pi] = Math.max(0, clock[pi] - passed);
   paintClock();
@@ -1158,7 +1265,7 @@ setInterval(() => {
   if (!clock[pi] && (!online || pi === online.me && !online.waiting)) {
     clearTimeout(timer); closeZoom(); leaveReview(false);
     $('cover').hidden = true;
-    T.G.winner = 1 - pi; T.G.pending = null; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
+    T.G.winner = 1 - pi; T.G.pending = null; delete T.G.discard; $('discard').hidden = true; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
     busy = false; render();
   }
 }, 250);
@@ -1290,6 +1397,7 @@ function nextTurn() {
 function botStep() {
   TektonAI.setLevel(match?.level ?? 3000);
   if (T.G.winner !== null) { busy = false; return render(); }
+  if (T.G.discard) { TektonAI.discard(); return after(); }
   if (T.G.pending) { TektonAI.defend(); return after(); }
   const move = TektonAI.step();
   if (move && move.type === 'play') info(move.id);
@@ -1297,7 +1405,7 @@ function botStep() {
   if (move) return after();
   T.endTurn(); nextTurn();
 }
-const screen = html => { closeDead(); const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
+const screen = html => { closeDead(); $('discard').hidden = true; const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
 function leave() { leaveReview(false); stopWaiting(); if (match && match.blank) match = null; setUrl(''); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
@@ -1843,32 +1951,41 @@ function playMenu() {
   on('bk', menu);
 }
 // regulile meciului, alese inainte de Host / Computer
-const NUMBERS = [['minutes', 'Minutes per player'], ['rounds', 'Rounds'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
-  ['manaGain', 'Mana per turn'], ['manaMax', 'Maximum Mana'], ['coinGain', 'Soul Coins per turn'], ['coinMax', 'Maximum Soul Coins']];
+// ordinea din Match rules, pe grupe: numar (cu eticheta) sau comutator
+const RULE_GROUPS = [
+  [['minutes', 'Minutes'], ['rounds', 'Rounds'], ['life', 'Life']],
+  [['draw', 'Cards drawn per turn'], ['noTap', 'Creatures don’t tap'], ['sacFull', 'Sacrifice gives the card’s Soul Coins']],
+  [['coinGain', 'Soul Coins per turn'], ['coinMax', 'Maximum Soul Coins'], ['freeCoins', 'Soul Coin cards are free']],
+  [['manaGain', 'Mana per turn'], ['manaMax', 'Maximum Mana'], ['freeMana', 'Mana cards are free']],
+  [['multi', 'More than one creature per line'], ['perLine', 'Number of cards per line']]];
 // clic intr-o casuta cu numar = tot numarul selectat, ca ce scrii sa-l inlocuiasca (focus singur nu ajunge: mouseup deselecteaza)
 document.addEventListener('click', e => { if (e.target.matches('input[type="number"], input[inputmode="numeric"]')) setTimeout(() => e.target.select()); });
-const SWITCHES = [['sacFull', 'Sacrifice gives the card’s Soul Coins'], ['freeMana', 'Mana cards are free'], ['freeCoins', 'Soul Coin cards are free'], ['noTap', 'Creatures don’t tap'], ['multi', 'More than one creature per line']];
 function rulesMenu(label, go, back, rules, bot = label === 'Start') {
   let score = 1500;
   try { const v = parseInt(localStorage.getItem('tektonBot'), 10); if (v >= 0 && v <= 3000) score = v; } catch (e) {}
   if (!rules) {
-    try { rules = JSON.parse(localStorage.getItem('tektonRules')); } catch (e) {}
+    try { rules = JSON.parse(localStorage.getItem('tektonRules2')); } catch (e) {}
     rules = T.tidy(rules);
   }
-  screen(`<div class="page"><div class="box"><h2>Match rules</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px;text-align:left">
-    ${NUMBERS.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<input id="r-${k}" type="number" inputmode="numeric" value="${rules[k]}" style="width:80px"></label>`).join('')}
-    ${SWITCHES.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<button id="r-${k}" style="min-width:80px">${rules[k] ? 'On' : 'Off'}</button></label>`).join('')}
-    ${bot ? `<label class="field" style="justify-content:space-between">Computer score (0-3000)<input id="r-bot" type="number" inputmode="numeric" value="${score}" style="width:80px"></label>` : ''}</div>
+  const keys = RULE_GROUPS.flat(), NUMBERS = keys.filter(([k]) => typeof T.DEFAULT[k] === 'number'), SWITCHES = keys.filter(([k]) => typeof T.DEFAULT[k] === 'boolean');
+  // unde 0 inseamna fara limita se vede semnul infinit
+  const endless = k => T.tidy({ [k]: 0 })[k] === 0;
+  const shown = (k, v) => v === 0 && endless(k) ? '∞' : v;
+  const row = (label, control) => `<label class="field" style="justify-content:space-between">${label}${control}</label>`;
+  const number = (id, value) => `<input id="${id}" type="text" inputmode="numeric" autocomplete="off" value="${value}" style="width:80px">`;
+  const groups = RULE_GROUPS.map(g => g.map(([k, l]) => row(l, typeof T.DEFAULT[k] === 'number' ? number('r-' + k, shown(k, rules[k])) : `<button id="r-${k}" style="min-width:80px">${rules[k] ? 'On' : 'Off'}</button>`)));
+  if (bot) groups[groups.length - 1].push(row('Computer score', number('r-bot', score)));
+  screen(`<div class="page"><div class="box"><h2>Match rules</h2><div class="rules">${groups.flat().join('')}</div>
     <p style="margin-top:10px">With changed rules the match doesn’t change your score.</p>
     <div class="row" style="margin-top:12px"><button id="r-go">${label}</button><button id="r-def">Default</button></div></div></div><button id="bk">Back</button>`);
   // ce e in casute, adus intre limite
   const read = () => {
     const now = Object.assign({}, rules);
-    NUMBERS.forEach(([k]) => { const v = parseInt($('r-' + k).value, 10); if (Number.isFinite(v)) now[k] = v; });
+    NUMBERS.forEach(([k]) => { const text = $('r-' + k).value.trim(), v = text === '∞' ? 0 : parseInt(text, 10); if (Number.isFinite(v)) now[k] = v; });
     return T.tidy(now);
   };
-  const save = r => { try { localStorage.setItem('tektonRules', JSON.stringify(r)); } catch (e) {} return r; };
-  NUMBERS.forEach(([k]) => { $('r-' + k).onfocus = e => e.target.select(); $('r-' + k).onchange = () => { rules = save(read()); $('r-' + k).value = rules[k]; }; });
+  const save = r => { try { localStorage.setItem('tektonRules2', JSON.stringify(r)); } catch (e) {} return r; };
+  NUMBERS.forEach(([k]) => { $('r-' + k).onfocus = e => e.target.select(); $('r-' + k).onchange = () => { rules = save(read()); $('r-' + k).value = shown(k, rules[k]); }; });
   SWITCHES.forEach(([k]) => on('r-' + k, () => { rules = read(); rules[k] = !rules[k]; save(rules); $('r-' + k).textContent = rules[k] ? 'On' : 'Off'; }));
   const botScore = () => {
     if (!bot) return undefined;
@@ -1965,7 +2082,7 @@ function peerHandlers(isHost, code, joined, rules) {
       } else if (m.t === 'state' && online) {
         const live = replay ? replay.last : T.G;
         // primesc: mutarile adversarului, si raspunsul lui cand atac eu
-        if (live.winner !== null || (live.cur === online.me && !live.pending)) return;
+        if (live.winner !== null || (live.cur === online.me && !live.pending && !live.discard)) return;
         if (Number.isFinite(m.seq)) online.seq = m.seq;
         const theirs = m.clock && m.clock[1 - online.me];
         if (Number.isFinite(theirs) && theirs >= 0 && theirs <= limit()) clock[1 - online.me] = theirs;
@@ -2005,10 +2122,12 @@ function sync() {
 $('board').ondragover = e => e.preventDefault();
 $('board').ondrop = e => { e.preventDefault(); if (!busy && sel !== null && T.need(T.G.players[T.G.cur].hand[sel]) === 'none') { dropped = true; tryPlay({}); dropped = false; } };
 $('end').onclick = () => {
+  if (T.G.discard && !(practice() && T.actor() === BOT)) return;
   // de pe o tura a computerului: il lasi sa o joace din nou
   if (practice() && T.actor() === BOT && T.G.winner === null) { branch(); say(''); return after(); }
   if (busy || T.G.winner !== null || watching()) return;
   if (T.G.pending) return doBlock();
+  if (pend !== null) return say('Choose a line for the Flying creature first.');
   if (atk.length) return doAttack();
   reset(); say(''); T.endTurn(); T.G.winner === null ? nextTurn() : render();
 };
