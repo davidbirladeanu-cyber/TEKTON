@@ -19,7 +19,8 @@ main.multi{padding-left:calc((var(--ch) - var(--cw))/2)}
 /* creaturi: un patrat pe fiecare linie, cartile stau unde le pui */
 .slot.zone{width:var(--ch);justify-self:center;background:#ffffff05}
 .cr{position:absolute;top:0;width:var(--cw);height:var(--ch);cursor:pointer;z-index:1;isolation:isolate;border-radius:6px}
-.cr:hover{z-index:4}
+.cr:hover{z-index:4!important}
+main.multi .cr>.card{box-shadow:-3px 0 8px #000a}
 .cr img{width:100%;height:100%;border-radius:5px;display:block}
 .cr.tapped>.card,.cr.tapped>.under>.card{transform:rotate(90deg)}
 .cr.can{box-shadow:0 0 12px 2px #6fd08c}
@@ -595,7 +596,8 @@ function isTarget(side, li, zone, u) {
   if (G.phase === 'untap') return !!u && T.toUntap().includes(u);
   if (sel === null) {
     const all = atk.map(a => T.where(a));
-    return all.length > 0 && !mine && !u && all.every(a => a && (a.li === li || T.stats(G.cur, a.li, a.c).has('Flying'))) && all.some(a => !T.blocked(a.li, li, a.c));
+    // doar cu Flying ai de ales linia, deci doar atunci se aprind liniile adversarului
+    return all.length > 0 && !mine && !u && all.every(a => a && T.stats(G.cur, a.li, a.c).has('Flying')) && all.some(a => !T.blocked(a.li, li, a.c));
   }
   const id = p.hand[sel], n = T.need(id);
   if (n === 'lane') return mine && zone === 'c' && !u && T.check(sel, { lane: li }, sac) === null;
@@ -633,20 +635,26 @@ function wire(node, side, li, zone, u) {
   node.ondragover = e => e.preventDefault();
   node.ondrop = e => { e.preventDefault(); e.stopPropagation(); dropped = true; drop(side, li, zone, u); dropped = false; };
 }
-// mai multe pe linie: se aseaza singure in grila, micsorate cat sa se vada toate (si culcate incap in casuta lor)
-function arrange(d, i, n) {
-  const k = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / k), row = Math.floor(i / k), inRow = Math.min(k, n - row * k);
-  const cx = (i % k + .5 + (k - inRow) / 2) / k, cy = (row + .5 + (k - rows) / 2) / k;
-  d.style.left = `calc(var(--ch) * ${cx} - var(--cw) / 2)`;
-  d.style.top = `calc(var(--ch) * ${cy - .5})`;
-  d.style.scale = 1 / k;
+// mai multe pe linie: marime intreaga, in evantai de la stanga la dreapta. Cele in tap stau culcate deasupra,
+// lipite de jos cand mai sunt si in picioare, ca sa li se vada in continuare numele
+function arrange(d, i, n, t, tapped, mixed) {
+  const free = 'var(--ch) - var(--cw)';
+  if (!tapped) { d.style.left = `calc((${free}) * ${n > 1 ? i / (n - 1) : .5})`; return; }
+  const row = t.n < 2 ? (mixed ? 1 : .5) : mixed ? 1 - .45 * (t.n - 1 - t.i) / (t.n - 1) : t.i / (t.n - 1);
+  d.style.left = `calc((${free}) * .5)`;
+  d.style.top = `calc((${free}) * ${row - .5})`;
+  d.style.zIndex = 2;
 }
 // o creatura in patratul liniei ei
 function creatureEl(side, li, c) {
   const G = T.G, slot = G.players[side].field[li], d = el('cr'), mine = side === G.cur;
   d.dataset.pos = side + '-' + li + '-c'; d.dataset.u = c.uid;
-  if (isMulti()) arrange(d, slot.cs.indexOf(c), slot.cs.length);
   const st = T.stats(side, li, c);
+  if (isMulti()) {
+    // in tap = deja in tap sau aleasa acum pentru atac
+    const down = slot.cs.filter(o => o.tapped || atk.includes(o.uid) && !(T.G.rules || T.DEFAULT).noTap && !T.stats(side, li, o).has('Untired'));
+    arrange(d, slot.cs.indexOf(c), slot.cs.length, { i: down.indexOf(c), n: down.length }, down.includes(c), down.length < slot.cs.length);
+  }
   d.append(wrap(c.id, face(c.id, st, c.wounds)));
   const show = () => {
     info(c.id, st, c.wounds);
@@ -1039,7 +1047,7 @@ function render() {
   } else if (G.pending) {
     guide.firstElementChild.textContent = 'Attack';
     guide.lastElementChild.textContent = 'Your opponent chooses who blocks.';
-  } else if (atk.length && !busy) guide.lastElementChild.textContent = 'Pick more creatures on this line, then press Attack or click a line on the other side.';
+  } else if (atk.length && !busy) guide.lastElementChild.textContent = atk.every(u => { const a = T.where(u); return a && T.stats(G.cur, a.li, a.c).has('Flying'); }) ? 'Flying: click the line to attack, or press Attack.' : 'Pick more creatures on this line, then press Attack.';
   endBtn.textContent = defend ? (picks.length ? 'Block' : 'Skip') : atk.length ? 'Attack' : 'Skip';
   if (replay) {
     guide.firstElementChild.textContent = practice() ? 'Practice' : 'Replay';
