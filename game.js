@@ -77,7 +77,7 @@ const DECK_B = range(1, 100).filter(n => !DECK_A.includes(n));
 let G = null, rnd = Math.random, uid = 1 + Math.floor(Math.random() * 1e9);
 /* regulile meciului: se pot schimba la Host si Computer; 0 runde = fara limita */
 const DEFAULT = { minutes: 25, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false, multi: false };
-const LIMITS = { minutes: [1, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [0, 20] };
+const LIMITS = { minutes: [0, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [1, 20] };
 function tidy(r) {
   const out = Object.assign({}, DEFAULT);
   Object.keys(DEFAULT).forEach(k => {
@@ -88,6 +88,11 @@ function tidy(r) {
   return out;
 }
 const R = () => (G && G.rules) || DEFAULT;
+// 0 la maxim = fara limita; 0 pe tura = se umple pana la limita. INF tine loc de infinit (incape si in JSON)
+const INF = 999;
+const cap = max => max || INF;
+const refill = (now, gain, max) => gain ? Math.min(cap(max), now + gain) : cap(max);
+const amount = n => n >= 900 ? '∞' : n;
 const custom = r => Object.keys(DEFAULT).some(k => (r || R())[k] !== DEFAULT[k]);
 const cost = id => { const c = CARDS[id]; return (c.type === 'creature' ? R().freeCoins : R().freeMana) ? 0 : c.cost; };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -251,10 +256,10 @@ function drawStep() {
   const drew = p.deck.length > 0, coins = p.coins, mana = p.mana;
   const held = p.hand.length;
   draw(p, R().draw);
-  p.coins = Math.min(R().coinMax, p.coins + R().coinGain);
-  if (p.loan > 0) p.loan--; else p.mana = Math.min(R().manaMax, p.mana + R().manaGain);
+  p.coins = refill(p.coins, R().coinGain, R().coinMax);
+  if (p.loan > 0) p.loan--; else p.mana = refill(p.mana, R().manaGain, R().manaMax);
   // scrie doar ce a primit cu adevarat (la maxim sau cu Loan nu primeste)
-  const got = [p.coins > coins && plural(p.coins - coins, 'Soul Coin'), p.mana > mana && (p.mana - mana) + ' Mana'].filter(Boolean).join(' and ');
+  const got = [p.coins > coins && (p.coins >= 900 ? '∞ Soul Coins' : plural(p.coins - coins, 'Soul Coin')), p.mana > mana && (p.mana >= 900 ? '∞' : p.mana - mana) + ' Mana'].filter(Boolean).join(' and ');
   const n = p.hand.length - held;
   const did = [drew && n > 0 && (n === 1 ? 'draws a card' : 'draws ' + n + ' cards'), got && 'collects ' + got].filter(Boolean).join(' and ');
   if (did) log(who(G.cur) + ' ' + did + '.');
@@ -415,10 +420,10 @@ function sacrifice(u) {
   if (G.winner !== null || G.phase !== 'play') return 'You can only sacrifice before attacking.';
   if (!at) return 'There is no creature there.';
   if (fresh(u)) return TOO_NEW;
-  if (p.coins >= R().coinMax) return 'You already have ' + plural(R().coinMax, 'Soul Coin') + '.';
+  if (p.coins >= cap(R().coinMax)) return 'You already have ' + (p.coins >= 900 ? '∞ Soul Coins' : plural(p.coins, 'Soul Coin')) + '.';
   const had = p.coins, worth = sacValue([u]);
   kill(G.cur, at.li, at.c, ' was sacrificed');
-  p.coins = Math.min(R().coinMax, p.coins + worth);
+  p.coins = Math.min(cap(R().coinMax), p.coins + worth);
   log(who(G.cur) + ' collects ' + plural(p.coins - had, 'Soul Coin') + '.');
   cleanup();
   return null;
@@ -470,7 +475,7 @@ function play(hi, t, sac) {
   if (c.type === 'creature') {
     // ce trece peste pret ramane la tine doar cand creatura valoreaza cat costa
     const left = p.coins + sacValue(sac) - cost(id);
-    p.coins = R().sacFull ? Math.min(R().coinMax, left) : p.coins - Math.max(0, cost(id) - sacValue(sac));
+    p.coins = R().sacFull ? Math.min(cap(R().coinMax), left) : p.coins - Math.max(0, cost(id) - sacValue(sac));
     sac.forEach(u => { const at = where(u); kill(G.cur, at.li, at.c, ' was sacrificed'); });
     // x = unde ai pus-o in patratul liniei (0 stanga, 1 dreapta)
     const made = { uid: uid++, id, wounds: 0, born: p.turns, arts: [], lastAtk: 0, tapped: false };
@@ -494,10 +499,10 @@ function play(hi, t, sac) {
       const side = t.side === undefined ? G.cur : t.side, tp = G.players[side];
       const src = ref(id, G.cur), me_ = who(G.cur);
       switch (c.op) {
-        case 'loan': { const had = p.mana; p.mana = Math.min(R().manaMax, p.mana + 3); p.loan += 3; log(src + ' gives ' + me_ + ' +' + (p.mana - had) + ' Mana; no new Mana for 3 turns.'); break; }
+        case 'loan': { const had = p.mana; p.mana = Math.min(cap(R().manaMax), p.mana + 3); p.loan += 3; log(src + ' gives ' + me_ + ' +' + (p.mana - had) + ' Mana; no new Mana for 3 turns.'); break; }
         case 'draw': { const had = p.hand.length; draw(p, 2); log(me_ + ' draws ' + (p.hand.length - had) + ' cards.'); break; }
         case 'heal': { const x = find(side, t.lane, t.u); x.wounds = 0; log(src + ' restores ' + cref(side, t.lane, x) + ' to full Health.'); break; }
-        case 'coins': { const had = p.coins; p.coins = Math.min(R().coinMax, p.coins + 2); log(src + ' gives ' + me_ + ' +' + (p.coins - had) + ' Soul Coins.'); break; }
+        case 'coins': { const had = p.coins; p.coins = Math.min(cap(R().coinMax), p.coins + 2); log(src + ' gives ' + me_ + ' +' + (p.coins - had) + ' Soul Coins.'); break; }
         case 'life': { const had = p.life; p.life = Math.min(R().life, p.life + 2); log(src + ' gives ' + me_ + ' +' + (p.life - had) + ' Life.'); break; }
         case 'freeze': G.frozenUntil = G.turnNo + 1; log(src + ": creatures can't attack this round."); break;
         case 'strike': [p, o].forEach(x => x.field[t.lane].cs.forEach(v => { v.wounds++; log(ref(id, G.cur) + ': 1 damage to ' + cref(G.players.indexOf(x), t.lane, v) + '.'); })); break;

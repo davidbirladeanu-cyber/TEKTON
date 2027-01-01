@@ -9,7 +9,7 @@ function score(pi) {
   if (G.winner !== null) return G.winner === pi ? 1e6 : -1e6;
   const side = i => {
     const p = G.players[i];
-    let v = p.hand.length * 0.8 + p.coins * 0.6 + p.mana * 0.4 - p.loan * 0.5;
+    let v = p.hand.length * 0.8 + Math.min(p.coins, 10) * 0.6 + Math.min(p.mana, 10) * 0.4 - p.loan * 0.5;
     v += p.life * 2 + (p.life < 8 ? (p.life - 8) * 1.5 : 0);
     LANES.forEach(l => {
       const s = p.field[l];

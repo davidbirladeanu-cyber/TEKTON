@@ -738,7 +738,7 @@ function pile(label, count, pi) {
 function panel(i) {
   const p = T.G.players[i];
   return el('pl' + (i === T.G.cur ? ' act' : ''), `<b>${nameHtml(i)}</b>
-    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max ${(T.G.rules || T.DEFAULT).coinMax})">${p.coins}</span><span class="mana${p.loan ? ' locked' : ''}" title="${p.loan ? `Mana blocked for ${p.loan} more turns` : `Mana (max ${(T.G.rules || T.DEFAULT).manaMax})`}">${p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}`);
+    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max ${(T.G.rules || T.DEFAULT).coinMax || '∞'})">${p.coins >= 900 ? '∞' : p.coins}</span><span class="mana${p.loan ? ' locked' : ''}" title="${p.loan ? `Mana blocked for ${p.loan} more turns` : `Mana (max ${(T.G.rules || T.DEFAULT).manaMax || '∞'})`}">${p.mana >= 900 ? '∞' : p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}`);
 }
 // jurnalul: tura cea mai noua sus, in fiecare tura actiunile grupate pe faze
 const PHASE = { start:'Start of turn', untap:'Untap', draw:'Draw', play:'Play', attack:'Attack' };
@@ -1094,10 +1094,11 @@ function cover(title, label, fn) {
 }
 let rec = [], turnRec = null;
 /* ---------- ceasul: 25 de minute de fiecare ---------- */
-const limit = () => ((T.G && T.G.rules) || T.DEFAULT).minutes * 60000;
+// 0 minute = fara limita de timp
+const limit = () => ((T.G && T.G.rules) || T.DEFAULT).minutes * 60000 || 1e12;
 let clock = [limit(), limit()], timing = false, ticked = 0;
 const startClock = () => { clock = [limit(), limit()]; timing = true; ticked = Date.now(); };
-const mmss = ms => { const t = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+const mmss = ms => { if (ms > 1e11) return '∞'; const t = Math.ceil(Math.max(0, ms) / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 function paintClock() {
   document.querySelectorAll('[data-clock]').forEach(d => {
     d.textContent = mmss(clock[d.dataset.clock]); d.classList.toggle('low', clock[d.dataset.clock] < 60000);
@@ -1762,8 +1763,8 @@ function playMenu() {
   on('bk', menu);
 }
 // regulile meciului, alese inainte de Host / Computer
-const NUMBERS = [['minutes', 'Minutes per player'], ['rounds', 'Rounds (0 = no limit)'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
-  ['manaGain', 'Mana per turn'], ['manaMax', 'Maximum Mana'], ['coinGain', 'Soul Coins per turn'], ['coinMax', 'Maximum Soul Coins']];
+const NUMBERS = [['minutes', 'Minutes per player (0 = ∞)'], ['rounds', 'Rounds (0 = ∞)'], ['life', 'Life'], ['draw', 'Cards drawn per turn'],
+  ['manaGain', 'Mana per turn (0 = ∞)'], ['manaMax', 'Maximum Mana (0 = ∞)'], ['coinGain', 'Soul Coins per turn (0 = ∞)'], ['coinMax', 'Maximum Soul Coins (0 = ∞)']];
 const SWITCHES = [['sacFull', 'Sacrifice gives the card’s Soul Coins'], ['freeMana', 'Mana cards are free'], ['freeCoins', 'Soul Coin cards are free'], ['noTap', 'Creatures don’t tap'], ['multi', 'More than one creature per line']];
 function rulesMenu(label, go, back, rules, bot = label === 'Start') {
   let score = 1500;
@@ -1774,8 +1775,8 @@ function rulesMenu(label, go, back, rules, bot = label === 'Start') {
   }
   screen(`<div class="page"><div class="box"><h2>Match rules</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 24px;text-align:left">
     ${NUMBERS.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<input id="r-${k}" type="number" inputmode="numeric" value="${rules[k]}" style="width:80px"></label>`).join('')}
-    ${bot ? `<label class="field" style="justify-content:space-between">Computer score (0-3000)<input id="r-bot" type="number" inputmode="numeric" value="${score}" style="width:80px"></label>` : ''}
-    ${SWITCHES.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<button id="r-${k}" style="min-width:80px">${rules[k] ? 'On' : 'Off'}</button></label>`).join('')}</div>
+    ${SWITCHES.map(([k, l]) => `<label class="field" style="justify-content:space-between">${l}<button id="r-${k}" style="min-width:80px">${rules[k] ? 'On' : 'Off'}</button></label>`).join('')}
+    ${bot ? `<label class="field" style="justify-content:space-between">Computer score (0-3000)<input id="r-bot" type="number" inputmode="numeric" value="${score}" style="width:80px"></label>` : ''}</div>
     <p style="margin-top:10px">With changed rules the match doesn’t change your score.</p>
     <div class="row" style="margin-top:12px"><button id="r-go">${label}</button><button id="r-def">Default</button></div></div></div><button id="bk">Back</button>`);
   // ce e in casute, adus intre limite
