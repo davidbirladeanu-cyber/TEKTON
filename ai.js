@@ -38,7 +38,7 @@ function moves() {
     if (ready.length > 1) groups.unshift(ready);
     groups.forEach(g => {
       const fly = g.every(c => T.stats(me, l, c).has('Flying'));
-      LANES.forEach(to => { if ((to === l || fly) && g.every(c => !T.blocked(l, to, c))) list.push({ type: 'attack', uids: g.map(c => c.uid), to }); });
+      LANES.forEach(to => { if ((to === l || fly) && g.some(c => !T.blocked(l, to, c))) list.push({ type: 'attack', uids: g.map(c => c.uid), to }); });
     });
   });
   const creatures = i => LANES.flatMap(l => G.players[i].field[l].cs.map(c => ({ side: i, lane: l, zone: 'c', u: c.uid })));
@@ -47,13 +47,18 @@ function moves() {
     if (need === 'none') add({});
     else if (need === 'lane') {
       // sacrifica doar cat trebuie, incepand cu cele mai slabe creaturi
-      const sac = [];
-      if (p.coins < T.cost(id)) for (const c of p.field.flatMap(s => s.cs).filter(c => !T.fresh(c.uid)).sort((x, y) => C[x.id].cost - C[y.id].cost)) {
+      const multi = (G.rules || T.DEFAULT).multi;
+      LANES.forEach(lane => {
+      // cu o creatura pe linie, cea de pe linia aleasa trebuie sacrificata
+      const sac = multi ? [] : p.field[lane].cs.map(c => c.uid);
+      if (p.coins + T.sacValue(sac) < T.cost(id)) for (const c of p.field.flatMap(s => s.cs).filter(c => !T.fresh(c.uid)).sort((x, y) => C[x.id].cost - C[y.id].cost)) {
         if (p.coins + T.sacValue(sac) >= T.cost(id)) break;
-        sac.push(c.uid);
+        if (!sac.includes(c.uid)) sac.push(c.uid);
       }
-      LANES.forEach(lane => add({ lane }, sac));
-    } else if (need === 'twoOwn') LANES.forEach(a => LANES.forEach(b => { if (a < b) add({ lane: a, lane2: b }); }));
+      add({ lane }, sac);
+      });
+    } else if (need === 'twoOwn') creatures(me).forEach(a => creatures(me).forEach(b => { if (a.lane < b.lane) add({ u: a.u, u2: b.u }); }));
+    else if (need === 'tradePair') creatures(me).forEach(a => creatures(1 - me).forEach(b => { if (a.lane === b.lane) add({ u: a.u, u2: b.u }); }));
     else if (need === 'ownCreature' || need === 'anyCreature') creatures(me).forEach(t => add(t));
     else if (need === 'enemyCard') { creatures(1 - me).forEach(t => add(t)); LANES.forEach(lane => ['s', 'e'].forEach(zone => add({ side: 1 - me, lane, zone }))); }
     else LANES.forEach(lane => add({ side: me, lane }));

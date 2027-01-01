@@ -76,7 +76,7 @@ const DECK_B = range(1, 100).filter(n => !DECK_A.includes(n));
 
 let G = null, rnd = Math.random, uid = 1 + Math.floor(Math.random() * 1e9);
 /* regulile meciului: se pot schimba la Host si Computer; 0 runde = fara limita */
-const DEFAULT = { minutes: 25, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false };
+const DEFAULT = { minutes: 25, rounds: 0, life: 20, manaGain: 1, manaMax: 10, coinGain: 1, coinMax: 5, draw: 1, sacFull: false, freeMana: false, freeCoins: false, noTap: false, multi: false };
 const LIMITS = { minutes: [1, 180], rounds: [0, 500], life: [1, 999], manaGain: [0, 100], manaMax: [0, 100], coinGain: [0, 100], coinMax: [0, 100], draw: [0, 20] };
 function tidy(r) {
   const out = Object.assign({}, DEFAULT);
@@ -292,7 +292,8 @@ function blocked(li, to, c) {
   const foe = opp().field[to], up = foe.cs.filter(x => !x.tapped), targets = up.length ? up : foe.s ? [foe.s] : [];
   return targets.some(t => helpless(me().field[li], c, t.id));
 }
-function canAttack(u) {
+// gata de atac, fara sa ne uitam la elemente si la Blockade
+function ready(u) {
   if (G.winner !== null || G.pending || (G.phase !== 'play' && G.phase !== 'attack')) return false;
   const at = where(u);
   if (!at || at.pi !== G.cur) return false;
@@ -301,9 +302,15 @@ function canAttack(u) {
   const st = stats(G.cur, li, c), age = p.turns - c.born;
   if (G.turnNo <= G.frozenUntil) return false;
   if (age < (st.has('Awake') ? 0 : st.has('Sleepy') ? 2 : 1)) return false;
-  if (st.has('Fear') && !c.provoked) return false;
-  if ((st.has('Flying') ? [0, 1, 2, 3] : [li]).every(to => blocked(li, to, c))) return false;
-  return true;
+  return !(st.has('Fear') && !c.provoked);
+}
+const reaches = (li, to, c) => to === li || stats(G.cur, li, c).has('Flying');
+// o creatura pe care elementul o opreste poate merge alaturi de una care poate ataca linia
+function canAttack(u) {
+  if (!ready(u)) return false;
+  const { li, c } = where(u);
+  return [0, 1, 2, 3].some(to => reaches(li, to, c) && !shielded(to)
+    && (!blocked(li, to, c) || me().field[li].cs.some(x => ready(x.uid) && reaches(li, to, x) && !blocked(li, to, x))));
 }
 function hit(atk, def, double, back) {
   const a = stats(atk.pi, atk.li, atk.c), d = stats(def.pi, def.li, def.c);
@@ -338,7 +345,8 @@ function attack(uids, to) {
   if (!uids.length || new Set(uids).size !== uids.length || !uids.every(canAttack)) return false;
   const atk = uids.map(where), li = atk[0].li;
   to = to === undefined ? li : to;
-  if (atk.some(a => a.li !== li || (to !== li && !stats(a.pi, li, a.c).has('Flying')) || blocked(li, to, a.c))) return false;
+  // macar unul din grup trebuie sa poata ataca linia singur
+  if (atk.some(a => a.li !== li || !reaches(li, to, a.c)) || atk.every(a => blocked(li, to, a.c))) return false;
   atk.forEach(a => {
     a.c.lastAtk = me().turns;
     const st = stats(a.pi, li, a.c);
@@ -369,6 +377,9 @@ function block(blocks) {
     const slot = o.field[to], st = stats(a.pi, a.li, a.c);
     if (d && where(d.c.uid)) duel(a, d);
     else if (d) return;   // aparatorul a murit deja de la alta lovitura
+    // neaparat, dar pe linie sta liber un element pe care nu-l poate rani (foc / apa): tot nu trece
+    else if (slot.cs.some(x => !x.tapped && !Object.values(blocks).includes(x.uid) && helpless(me().field[a.li], a.c, x.id)))
+      log(cref(a.pi, a.li, a.c) + " can't get past without a " + CARDS[a.c.id].el + ' structure.');
     else if (slot.s) {
       if (helpless(me().field[a.li], a.c, slot.s.id)) log(cref(a.pi, a.li, a.c) + " can't damage " + sref(oi, to) + ' without a ' + CARDS[a.c.id].el + ' structure.');
       else { slot.s.wounds += st.atk; log(cref(a.pi, a.li, a.c) + ' hits ' + sref(oi, to) + ' for ' + st.atk + '.'); }
@@ -389,7 +400,7 @@ function need(id) {
   if (c.type === 'artifact') return 'ownCreature';
   if (c.type === 'structure') return 'structureLane';
   if (c.type === 'enchantment') return 'enchantLane';
-  return { heal: 'anyCreature', strike: 'line', burrow: 'enemyCard', stagger: 'twoOwn', trade: 'tradeLine' }[c.op] || 'none';
+  return { heal: 'anyCreature', strike: 'line', burrow: 'enemyCard', stagger: 'twoOwn', trade: 'tradePair' }[c.op] || 'none';
 }
 // o creatura de pe masa sacrificata valoreaza 1 Soul Coin, oricat ar fi costat
 // o creatura pusa chiar in tura asta nu poate fi sacrificata
@@ -425,7 +436,9 @@ function check(hi, t, sac) {
     if (sac.some(u => !mine(u)) || new Set(sac).size !== sac.length) return 'Invalid sacrifice.';
     if (sac.some(fresh)) return TOO_NEW;
     if (p.coins + sacValue(sac) < cost(id)) return 'Not enough Soul Coins (you can sacrifice creatures).';
-    return p.field[t.lane] ? null : 'Choose one of your lines.';
+    if (!p.field[t.lane]) return 'Choose one of your lines.';
+    // standard o singura creatura pe linie (cea sacrificata acum elibereaza locul)
+    return R().multi || p.field[t.lane].cs.every(x => sac.includes(x.uid)) ? null : 'That line already has a creature.';
   }
   if (p.mana < cost(id)) return 'Not enough Mana.';
   const own = p.field[t.lane], side = t.side === undefined ? G.cur : t.side;
@@ -437,8 +450,10 @@ function check(hi, t, sac) {
     case 'anyCreature': return side === G.cur && tgt && find(side, t.lane, t.u) ? null : 'Spells only work on your own creatures.';
     case 'line': return tgt ? null : 'Choose a line.';
     case 'enemyCard': return tgt && side !== G.cur && (t.zone === 'e' ? tgt.es.length : t.zone === 's' ? tgt.s : find(side, t.lane, t.u)) ? null : "Choose an opponent's card on the field.";
-    case 'twoOwn': return own && p.field[t.lane2] && t.lane !== t.lane2 && [p, opp()].some(x => x.field[t.lane].cs.length || x.field[t.lane2].cs.length) ? null : 'Choose two lines with creatures.';
-    case 'tradeLine': return tgt && (p.field[t.lane].cs.length || opp().field[t.lane].cs.length) ? null : 'Choose a line with creatures.';
+    // Stagger: doua creaturi de-ale tale de pe linii diferite
+    case 'twoOwn': return mine(t.u) && mine(t.u2) && mine(t.u).li !== mine(t.u2).li ? null : 'Choose two of your creatures on different lines.';
+    // Trader: o creatura de-a ta si una a adversarului de pe aceeasi linie
+    case 'tradePair': { const a = mine(t.u), b = where(t.u2); return a && b && b.pi !== G.cur && a.li === b.li ? null : 'Choose your creature and an opposing creature on the same line.'; }
   }
   if (c.op === 'rewind' && G.history.length < 3) return 'There is no round to reverse yet.';
   if (c.op === 'discard' && !opp().hand.length && p.hand.length < 2) return 'Nobody has a card to discard.';
@@ -505,18 +520,20 @@ function play(hi, t, sac) {
           else if (m.s) { log(src + ' removes ' + sref(G.cur, t.lane) + '.'); p.dead.push(m.s.id); m.s = null; }
           break;
         }
-        // schimba intre ele creaturile de pe doua linii, la amandoi jucatorii
-        case 'stagger': [p, o].forEach(x => {
-          const a = x.field[t.lane], b = x.field[t.lane2], i = G.players.indexOf(x);
-          if (!a.cs.length && !b.cs.length) return;
-          [a.cs, b.cs] = [b.cs, a.cs];
-          log(src + ' moves ' + [t.lane, t.lane2].flatMap(l => x.field[l].cs.map(v => cref(i, l, v))).join(' and ') + '.');
-        }); break;
+        // schimba intre ele doar cele doua creaturi alese (fiecare ia locul celeilalte)
+        case 'stagger': {
+          const a = where(t.u), b = where(t.u2), from = p.field[a.li].cs, to = p.field[b.li].cs;
+          from[from.indexOf(a.c)] = b.c; to[to.indexOf(b.c)] = a.c;
+          [a.c.x, b.c.x] = [b.c.x, a.c.x];
+          log(src + ' switches ' + cref(G.cur, b.li, a.c) + ' and ' + cref(G.cur, a.li, b.c) + '.');
+          break;
+        }
         case 'trade': {
-          const a = p.field[t.lane], b = o.field[t.lane];
-          [a.cs, b.cs] = [b.cs.map(x => moved(x, p)), a.cs.map(x => moved(x, o))];
-          a.cs.forEach(x => log(me_ + ' takes ' + cref(G.cur, t.lane, x) + '.'));
-          b.cs.forEach(x => log(who(1 - G.cur) + ' takes ' + cref(1 - G.cur, t.lane, x) + '.'));
+          const a = where(t.u), b = where(t.u2), from = p.field[a.li].cs, to = o.field[a.li].cs;
+          from[from.indexOf(a.c)] = moved(b.c, p); to[to.indexOf(b.c)] = moved(a.c, o);
+          [a.c.x, b.c.x] = [b.c.x, a.c.x];
+          log(me_ + ' takes ' + cref(G.cur, a.li, b.c) + '.');
+          log(who(1 - G.cur) + ' takes ' + cref(1 - G.cur, a.li, a.c) + '.');
           break;
         }
         case 'rewind': {
