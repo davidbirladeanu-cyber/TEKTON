@@ -16,6 +16,9 @@ main{isolation:isolate}
 .slot.sq{border-color:transparent}
 .slot.sq::before{content:'';position:absolute;top:-1px;bottom:-1px;left:calc((var(--cw) - var(--ch))/2);right:calc((var(--cw) - var(--ch))/2);border:1px dashed var(--line);border-radius:6px;background:#ffffff05;z-index:-9}
 .slot.sq.ok{border-color:transparent}
+/* structura coloreaza linia ei: patratul de creaturi si cel de structura */
+.slot.sq.el::before{border:2px solid var(--el);background:var(--el)}
+.slot.sq.el{color:#ffffffb0}
 .slot.sq.ok::before{border:2px solid var(--gold)}
 .slot.sq.can{box-shadow:none}
 .slot.sq.can::before{border:2px solid var(--gold)}
@@ -58,13 +61,13 @@ main .cr.glow>.card{box-shadow:0 0 0 2px var(--gold)}
 /* cartea marita: mouse deasupra = dreapta sus; click dreapta = pe mijloc */
 #zoom{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000b;cursor:pointer}
 #zoom[hidden]{display:none}
-:is(#deadview,#discard){position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;background:#000b}
-:is(#deadview,#discard)[hidden]{display:none}
-:is(#deadview,#discard)>div{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:92vw;max-height:90vh;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-:is(#deadview,#discard) h2{margin:0;font-size:18px}
-:is(#deadview,#discard) .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;overflow:auto;min-height:0;max-width:min(92vw,calc(6 * var(--cw) + 60px))}
-:is(#deadview,#discard) .cards>div{width:var(--cw);height:var(--ch);flex:none;cursor:pointer}
-:is(#deadview,#discard) .cards img{width:100%;height:100%;border-radius:5px;display:block}
+#deadview{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;background:#000b}
+#deadview[hidden]{display:none}
+#deadview>div{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:92vw;max-height:90vh;padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#deadview h2{margin:0;font-size:18px}
+#deadview .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;overflow:auto;min-height:0;max-width:min(92vw,calc(6 * var(--cw) + 60px))}
+#deadview .cards>div{width:var(--cw);height:var(--ch);flex:none;cursor:pointer}
+#deadview .cards img{width:100%;height:100%;border-radius:5px;display:block}
 #zoom .bigcard{--bh:min(80vh,125vw);margin:0}
 #zoom #info{font-size:14px;max-width:min(420px,90vw);text-align:center}
 .name{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:1;white-space:nowrap;font-size:10px;color:var(--txt);background:#000a;border-radius:4px;padding:1px 6px;pointer-events:none}
@@ -97,6 +100,7 @@ main .cr.glow>.card{box-shadow:0 0 0 2px var(--gold)}
 .hand.up:not(.dragging)>div{height:var(--hh)}
 .hand:not(.dragging)>div:hover{z-index:2}
 .hand>div.no img{filter:brightness(.5)}
+.hand>div.toss img{box-shadow:0 0 0 2px var(--gold)}
 .pl{text-align:center;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:2.2vh 8px;width:100%}
 .pl.act{border-color:var(--gold)}
 .pl b{display:block;margin-bottom:2px}
@@ -274,8 +278,9 @@ button:disabled{opacity:.4;cursor:default}
   #cover .logo img{width:min(190px,36vw)}
   #cover:not(:has(.arch)) > .logo{position:static;transform:none;flex:none}
   #cover:has(> .logo):not(:has(.arch, .page, .builder)){justify-content:flex-start;padding:10px 0;gap:8px}
-  #cover .menu{display:grid;grid-template-columns:1fr 1fr;width:min(460px,86vw);gap:6px;flex:none}
-  #cover .menu button,#cover .form button{padding:8px;font-size:14px}
+  #cover .menu{display:flex;flex-direction:column;width:min(260px,70vw);gap:5px;flex:none}
+  #cover .menu button{padding:6px;font-size:14px}
+  #cover .form button{padding:8px;font-size:14px}
   #cover .menu .field{padding:4px;font-size:13px}
   #cover .form{gap:6px;flex:none}
   #cover .result{position:static;transform:none;font-size:40px}
@@ -302,6 +307,26 @@ button:disabled{opacity:.4;cursor:default}
   #cover #mine,#cover #results{flex:none;max-height:46vh;min-height:120px}
   #cover .builder.wide .arch{flex:none;max-height:52vh;overflow:auto;grid-template-columns:repeat(4,1fr)}
   #cover .spot{display:none}
+}
+/* telefon culcat: toate regulile si Start incap pe ecran */
+@media (max-height:520px){
+  #cover:has(.rules){justify-content:flex-start;padding:4px 0;overflow:auto}
+  #cover .page:has(.rules){width:min(1040px,100vw - 150px);flex:none;overflow:visible;max-height:none}
+  #cover .page:has(.rules) .box{padding:6px 8px;gap:4px;overflow:visible;max-height:none}
+  #cover .box h2{font-size:15px;margin:0}
+  .rules{gap:4px 6px;margin-top:4px}
+  #cover .rules .field{min-height:38px;gap:4px;padding:2px 6px;font-size:11px;line-height:1.15}
+  #cover .rules .field input,#cover .rules .field button{width:46px!important;min-width:46px!important;padding:2px 0;font-size:12px}
+  #cover .page:has(.rules) .box>button,#cover .page:has(.rules) .box>div:not(.rules) button{padding:6px 14px;font-size:13px}
+}
+/* telefon tinut drept: tot 3 reguli pe rand, numele deasupra valorii */
+@media (max-width:700px){
+  #cover:has(.rules){overflow:auto;justify-content:flex-start}
+  #cover .page:has(.rules){flex:none;width:96vw;max-height:none;overflow:visible}
+  #cover .page:has(.rules) .box{padding:8px;max-height:none;overflow:visible}
+  .rules{gap:8px 5px}
+  #cover .rules .field{flex-direction:column;justify-content:space-between;text-align:center;padding:6px 3px;gap:4px;font-size:11px;line-height:1.2}
+  #cover .rules .field input,#cover .rules .field button{width:54px!important;min-width:54px!important;font-size:12px}
 }
 /* inapoi prin meci, in timp ce se joaca */
 #mbar{position:fixed;right:1vw;width:var(--rw);top:calc(var(--prev) + 116px);height:32px;z-index:7;display:flex;gap:4px}
@@ -352,7 +377,6 @@ if (top === self && matchMedia('(pointer: coarse)').matches) {
 <div id="guide" class="guide"><div class="phase"></div><div id="msg"></div><div class="hint"></div></div>
 <div hidden><button id="end">Skip</button></div>
 <div id="deadview" hidden></div>
-<div id="discard" hidden></div>
 <div id="cover"></div>
 <div id="report" hidden></div>
 <button id="esc">Back</button>
@@ -757,9 +781,12 @@ function creatureEl(side, li, c) {
   wire(d, side, li, 'c', c.uid);
   return d;
 }
+// exact culorile de pe ramele cartilor
+const EL_COLOR = { Fire: '#622a26', Water: '#253465', Wind: '#497076', Earth: '#7a4a2b' };
 function slotEl(side, li, zone) {
   const G = T.G, slot = G.players[side].field[li], d = el(zone === 'c' && isMulti() ? 'slot sq zone' : 'slot sq');
   d.dataset.pos = side + '-' + li + '-' + zone;
+  if (slot.s) { d.classList.add('el'); d.style.setProperty('--el', EL_COLOR[C[slot.s.id].el]); }
   if (zone === 'c') {
     const n = slot.cs.length;
     slot.cs.forEach(c => d.append(creatureEl(side, li, c)));
@@ -824,22 +851,8 @@ function showDead(pi) {
   box.hidden = false;
 }
 const closeDead = () => { $('deadview').hidden = true; };
-// discard: cel care trebuie sa arunce isi alege singur cartea din mana
-function drawDiscard() {
-  const G = T.G, box = $('discard');
-  if (!G.discard || G.winner !== null || busy || watching()) { box.hidden = true; return; }
-  const pi = G.discard[0];
-  closeDead();
-  box.innerHTML = `<div><h2>${nameHtml(pi)} · Choose a card to discard</h2><div class="cards"></div></div>`;
-  G.players[pi].hand.forEach((id, i) => {
-    const d = el('', `<img src="${src(id)}" draggable="false">`);
-    d.onmouseenter = () => info(id);
-    d.onmouseleave = hide;
-    d.onclick = () => { if (!T.discard(i)) return; hide(); box.hidden = true; reset(); say(''); after(); };
-    box.querySelector('.cards').append(d);
-  });
-  box.hidden = false;
-}
+// discard: cel care trebuie sa arunce apasa pe o carte din mana
+const mustDiscard = () => !!T.G.discard && T.G.winner === null && !busy && !watching() && T.G.discard[0] === view();
 $('deadview').onclick = e => { if (e.target === $('deadview') || e.target.tagName === 'BUTTON') closeDead(); };
 function pile(label, count, pi) {
   const full = label === 'Deck' && count > 0;
@@ -1169,8 +1182,7 @@ function render() {
   }
   left.append(top, endBtn, bottom); board.append(left);
   reviewBar();
-  drawDiscard();
-  if (G.discard) { guide.firstElementChild.textContent = 'Discard'; guide.lastElementChild.textContent = busy ? 'Your opponent is choosing a card to discard…' : 'Choose a card to discard.'; }
+  if (G.discard) { guide.firstElementChild.textContent = 'Discard'; guide.lastElementChild.textContent = mustDiscard() ? 'Click a card in your hand to discard it.' : 'Your opponent is choosing a card to discard…'; }
   const myDeck = pile('Deck', p.left, a);
   if (G.phase === 'draw' && !busy && !G.pending) {
     myDeck.classList.add('ok');
@@ -1188,12 +1200,13 @@ function render() {
     const afford = c.type === 'creature' ? coins >= T.cost(id) : p.mana >= T.cost(id);
     // se poate ajunge la pret sacrificand ce ai pe masa?
     const reach = c.type === 'creature' && p.coins + T.sacValue(p.field.flatMap(s => s.cs.map(x => x.uid).filter(u => !T.fresh(u)))) >= T.cost(id);
-    if (!afford) d.classList.add('no');
+    if (mustDiscard()) d.classList.add('toss'); else if (!afford) d.classList.add('no');
     d.onmouseenter = () => info(id);
     d.onmouseleave = hide;
     d.draggable = !TOUCH;
     d.firstChild.draggable = false;
     d.ondragstart = e => {
+      if (T.G.discard) return e.preventDefault();
       if (busy || early() || T.G.pending) { if (!busy) say(T.G.pending ? 'Block first, or press Skip.' : HINT[T.G.phase]); return e.preventDefault(); }
       if (sel !== i) { reset(); sel = i; }
       e.dataTransfer.setData('text', 'c');
@@ -1206,6 +1219,7 @@ function render() {
     d.ondragend = () => { hand.classList.remove('dragging'); if (!afford && sel === i) { reset(); render(); } };
     d.onclick = () => {
       if (busy) return;
+      if (T.G.discard) { if (!mustDiscard() || !T.discard(i)) return; hide(); handUp = false; reset(); say(''); return after(); }
       if (T.G.pending) return say('Block first, or press Skip.');
       if (early()) return say(HINT[T.G.phase]);
       const was = sel === i; reset(); say('');
@@ -1226,6 +1240,7 @@ function render() {
   });
   const myDraw = was && animSec > 0 && was.pl[a].deck > p.left;
   if (myDraw || drawing()) handUp = false;
+  if (mustDiscard()) handUp = true;
   if (handUp) hand.classList.add('up');
   board.append(hand);
   animate(was, handWas);
@@ -1271,7 +1286,7 @@ setInterval(() => {
   if (!clock[pi] && (!online || pi === online.me && !online.waiting)) {
     clearTimeout(timer); closeZoom(); leaveReview(false);
     $('cover').hidden = true;
-    T.G.winner = 1 - pi; T.G.pending = null; delete T.G.discard; $('discard').hidden = true; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
+    T.G.winner = 1 - pi; T.G.pending = null; delete T.G.discard; T.G.log.unshift('⟪' + pi + '⟫ ran out of time.'); T.G.logPh.unshift(T.G.phase);
     busy = false; render();
   }
 }, 250);
@@ -1411,7 +1426,7 @@ function botStep() {
   if (move) return after();
   T.endTurn(); nextTurn();
 }
-const screen = html => { closeDead(); $('discard').hidden = true; const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
+const screen = html => { closeDead(); const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
 function leave() { leaveReview(false); stopWaiting(); if (match && match.blank) match = null; setUrl(''); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
@@ -2142,7 +2157,7 @@ document.addEventListener('mousemove', e => {
   const hand = document.querySelector('.hand');
   if (TOUCH || !hand || !hand.firstChild) return;
   const d = innerHeight - e.clientY, ch = hand.firstChild.firstChild.offsetHeight;
-  handUp = !drawing() && (d <= 45 || (handUp && d <= ch && (sel === null || !!e.target.closest('.hand'))));
+  handUp = mustDiscard() || !drawing() && (d <= 45 || (handUp && d <= ch && (sel === null || !!e.target.closest('.hand'))));
   hand.classList.toggle('up', handUp);
 });
 // click dreapta pe o carte: se deschide mare pe mijloc; in alta parte: anuleaza selectia
