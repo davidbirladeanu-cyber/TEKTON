@@ -1493,7 +1493,7 @@ const LESSONS = [
     me: { f: { 1: { c: [1] } } }, done: (G, me, foe) => foe.life < 20 },
   { title: 'Hitting a structure', text: 'Attack with <b>Wolf</b>. No creature blocks the line, so the hit lands on the <b>structure</b> first. Damage stays on it; at 0 Health it breaks.',
     me: { f: { 2: { c: [25] } } }, foe: { f: { 2: { s: 91 } } }, done: (G, me, foe) => foe.field[2].s.wounds > 0 },
-  { title: 'Elements', text: '<b>Fire can’t attack Water</b> without a Fire structure on its line (Water → Wind → Earth → Fire work the same way). Put <b>Vulcano</b> under your Fire Golem, then attack with it.',
+  { title: 'Elements', text: '<b>Fire can’t attack Water</b> without a Fire structure on its line (Water → Wind → Earth → Fire work the same way). Put <b>Volcano</b> under your Fire Golem, then attack with it.',
     me: { hand: [97], f: { 0: { c: [24] } } }, foe: { f: { 0: { c: [28] } } }, done: (G, me, foe) => !foe.field[0].cs.length },
   { title: 'Defending', attacker: 1, text: 'Your opponent attacks with <b>Wolf</b>. <b>Click your Treefolk</b> to block, then press <b>Block</b>. The attacker strikes first, Treefolk strikes back if it survives, and <b>wounds stay</b>.',
     me: { f: { 1: { c: [26] } } }, foe: { f: { 1: { c: [25] } } }, done: (G, me, foe) => !G.pending && !foe.field[1].cs.length && me.life === 20 },
@@ -1944,7 +1944,7 @@ function friendsPage(msg = '') {
 const TYPES = [['creature', 'Creature'], ['legendary', 'Legendary Creature'], ['artifact', 'Artifact'], ['spell', 'Spell'], ['curse', 'Curse'], ['enchantment', 'Enchantment'], ['structure', 'Structure']];
 const typeOf = c => c.legendary ? 'legendary' : c.type;
 const RULES = { loan: 'Borrow 3 Mana from next 3 Rounds.', draw: 'Draw 2 Cards.', heal: 'Recover full Health for a Creature.', coins: 'Get 2 Soul Coins.', life: 'Recover 2 Life.',
-  freeze: "Creatures can't attack this Round.", strike: 'Deal 1 Damage to each Creature in a Line.', discard: 'Discharge 1 Card from Hand.', burrow: 'Discharge 1 Card from a Line.',
+  freeze: "Creatures can't attack this Round.", strike: 'Deal 1 Damage to each Creature in a Line.', discard: 'Discard 1 Card from Hand.', burrow: 'Discard 1 Card from a Line.',
   stagger: 'Switch 2 Creatures from your Field.', trade: 'Switch a Creature with your opponent from a Line.', rewind: 'Reverse last Round.' };
 const abilities = c => [c.s, c.w, c.fx && c.fx.s, c.fx && c.fx.w].filter(Boolean);
 function cardText(c) {
@@ -1961,7 +1961,7 @@ const unique = list => [...new Set(list)].sort((x, y) => x > y ? 1 : -1);
 const MAGIC = [['Gain Damage', c => c.fx && c.fx.atk], ['Gain Health', c => c.fx && c.fx.hp], ['Gives an ability', c => c.fx && (c.fx.s || c.fx.w)],
   ['Removes weaknesses', c => c.fx && c.fx.revoke], ['Recover Health', c => (c.fx && c.fx.regen) || c.op === 'heal'], ['Grows Damage', c => c.fx && c.fx.grow],
   ['Borrow Mana', c => c.op === 'loan'], ['Draw Cards', c => c.op === 'draw'], ['Get Soul Coins', c => c.op === 'coins'], ['Recover Life', c => c.op === 'life'],
-  ['Stop attacks', c => c.op === 'freeze'], ['Damage a Line', c => c.op === 'strike'], ['Discharge from Hand', c => c.op === 'discard'], ['Discharge from a Line', c => c.op === 'burrow'],
+  ['Stop attacks', c => c.op === 'freeze'], ['Damage a Line', c => c.op === 'strike'], ['Discard from Hand', c => c.op === 'discard'], ['Discard from a Line', c => c.op === 'burrow'],
   ['Switch Creatures', c => c.op === 'stagger'], ['Trade Creatures', c => c.op === 'trade'], ['Reverse a Round', c => c.op === 'rewind']];
 // panoul de cautare; la fiecare schimbare cheama done(cartile gasite). Intoarce functia care il porneste
 const FIELDS = ['qset', 'qc', 'q', 'qel', 'qt', 'qsub', 'qsoul', 'qmana', 'qa', 'qd', 'qstr', 'qweak', 'qatk', 'qhp', 'qr', 'qart'];

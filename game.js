@@ -33,12 +33,12 @@ const EL = { E: 'Earth', W: 'Water', A: 'Wind', F: 'Fire' };
 ['Moon Age',3,{atk:1}],['Sun Age',3,{hp:1}],['Folk Remedy',4,{revoke:1}],['Honey Milk',4,{revoke:1}],['Apocalypse',5,{grow:1}],['Civil War',5,{grow:1}]
 ].forEach((c, i) => add(81 + i, c[0], 'enchantment', { cost: c[1], fx: c[2] }));
 
-[['Desert','E'],['Savannah','E'],['Island','W'],['Iceberg','W'],['Cloud','A'],['Sky','A'],['Vulcano','F'],['Magma','F'],['Ocean','W'],['Underworld','F']
+[['Desert','E'],['Savannah','E'],['Island','W'],['Iceberg','W'],['Cloud','A'],['Sky','A'],['Volcano','F'],['Magma','F'],['Ocean','W'],['Underworld','F']
 ].forEach((c, i) => add(91 + i, c[0], 'structure', { el: EL[c[1]], cost: 0, hp: 5 }));
 
-const SUB = ('Mammalia,Mammalia,Lizard,Mammalia,Human Soldier,Golem,Shell,Shell,Fish,Fish,Human Soldier,Golem,Insect,Insect,Insect,Insect,Human Soldier,Golem,Slime,Mammalia,' +
-  'Bird,Goblin Barbarian,Human Soldier,Golem,Mammalia,Plant,Mammalia,Human,Human Pirate,Human Wizard,Human Paladin,Spectre,Insect,Goblin,Goblin,Goblin,Human Soldier,Mammalia,Fish,Lizard,' +
-  'Bird,Bird,Lizard,Mammalia,Goblin,Mermaid,Spectre,Beast,Fish,Dragon').split(',');
+const SUB = ('Mammal,Mammal,Reptile,Mammal,Human Soldier,Golem,Invertebrate,Invertebrate,Fish,Invertebrate,Human Soldier,Golem,Arthropod,Arthropod,Arthropod,Arthropod,Human Soldier,Golem,Slime,Mammal,' +
+  'Bird,Goblin Barbarian,Human Soldier,Golem,Mammal,Plant,Mammal,Human,Human Pirate,Human Wizard,Human Paladin,Spirit,Spirit,Giant,Giant,Giant,Human Soldier,Mammal,Fish,Reptile,' +
+  'Bird,Bird,Reptile,Mammal,Giant,Merfolk,Spirit,Beast,Mammal,Dragon').split(',');
 SUB.forEach((t, i) => CARDS[i + 1].sub = t.split(' '));
 CARDS[49].legendary = CARDS[50].legendary = true;
 
