@@ -399,6 +399,8 @@ const isMulti = () => !!(T.G.rules || T.DEFAULT).multi;
 let crWas = {};
 let vsAI = false, busy = false, timer = null;
 let frames = [], replay = null;   // cadrele partidei si reluarea ei
+const frameTime = new Map();      // cadru -> cat aratau ceasurile atunci
+const timesOf = list => list.map(f => frameTime.get(f));
 const HUMAN = 0, BOT = 1;
 const view = () => replay ? replay.me : online ? online.me : vsAI ? HUMAN : T.G.cur;   // cine sta jos
 let online = null;   // { me, sent } cand joci online
@@ -862,8 +864,11 @@ function pile(label, count, pi) {
 }
 function panel(i) {
   const p = T.G.players[i];
+  // in reluare, ceasul de la momentul acela (partidele vechi nu l-au pastrat)
+  const past = replay && !replay.live, kept = past && frameTime.get(frames[replay.i]);
+  const ms = past ? kept && kept[i] : clock[i];
   return el('pl' + (i === T.G.cur ? ' act' : ''), `<b>${nameHtml(i)}</b>
-    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max ${(T.G.rules || T.DEFAULT).coinMax || '∞'})">${p.coins >= 900 ? '∞' : p.coins}</span><span class="mana${p.loan ? ' locked' : ''}" title="${p.loan ? `Mana blocked for ${p.loan} more turns` : `Mana (max ${(T.G.rules || T.DEFAULT).manaMax || '∞'})`}">${p.mana >= 900 ? '∞' : p.mana}</span></div>${replay && !replay.live ? '' : `<div class="clock${clock[i] < 60000 ? ' low' : ''}" data-clock="${i}">${mmss(clock[i])}</div>`}`);
+    <div class="res"><span class="heart" title="Life">${p.life}</span><span class="soul" title="Soul Coins (max ${(T.G.rules || T.DEFAULT).coinMax || '∞'})">${p.coins >= 900 ? '∞' : p.coins}</span><span class="mana${p.loan ? ' locked' : ''}" title="${p.loan ? `Mana blocked for ${p.loan} more turns` : `Mana (max ${(T.G.rules || T.DEFAULT).manaMax || '∞'})`}">${p.mana >= 900 ? '∞' : p.mana}</span></div>${ms === undefined || ms === false ? '' : `<div class="clock${ms < 60000 ? ' low' : ''}"${past ? '' : ` data-clock="${i}"`}>${mmss(ms)}</div>`}`);
 }
 // jurnalul: tura cea mai noua sus, in fiecare tura actiunile grupate pe faze
 const PHASE = { start:'Start of turn', untap:'Untap', draw:'Draw', play:'Play', attack:'Attack' };
@@ -1249,7 +1254,7 @@ function render() {
   endBtn.disabled = (busy || !!G.discard) && !practice();
   if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
-  if (frame !== frames[frames.length - 1]) frames.push(frame);
+  if (frame !== frames[frames.length - 1]) { frames.push(frame); frameTime.set(frame, clock.slice()); }
   if (G.winner !== null) { closeDead(); endScreen(); }
   else if (!busy) autoTimer = setTimeout(autoStep, stepDelay());
   if (online) sync();
@@ -1302,6 +1307,7 @@ function starts(by) {
 }
 function look(dir, by) {
   if (!frames.length || T.G.winner !== null && !replay) return;
+  stopPlay();
   const at = replay ? replay.i : frames.length - 1;
   const to = dir < 0 ? starts(by).filter(i => i < at).pop() : starts(by).find(i => i > at);
   if (to === undefined) return dir < 0 || !replay ? undefined : replay.live ? leaveReview() : goFrame(frames.length - 1);
@@ -1327,23 +1333,47 @@ function leaveReview(show = true) {
   render();
   if (busy && !online) timer = setTimeout(botStep, stepDelay());
 }
+// in reluarea unei partide butonul din mijloc e play / pauza: trece prin meci pas cu pas, cu animatii
+let playing = null;
+function stopPlay() {
+  if (playing === null) return;
+  clearTimeout(playing); playing = null; reviewBar();
+}
+function playStep() {
+  if (!replay || replay.live || replay.i >= frames.length - 1) return stopPlay();
+  // cartile inca zboara: mai asteapta putin
+  if (flights.size) return playing = setTimeout(playStep, 100);
+  playing = setTimeout(playStep, stepDelay());
+  goFrame(replay.i + 1);
+  if (replay.i >= frames.length - 1) stopPlay();
+}
+function togglePlay() {
+  if (playing !== null) return stopPlay();
+  // la final, play o ia de la inceput
+  if (replay.i >= frames.length - 1) goFrame(0);
+  playing = setTimeout(playStep, 0); reviewBar();
+}
 function reviewBar() {
-  $('mb-live').disabled = !replay || !replay.live && !replay.i;
+  const mid = $('mb-live'), watch = !!replay && !replay.live;
+  mid.disabled = !replay;
+  mid.textContent = !watch ? '\u21BB' : playing !== null ? '\u275A\u275A' : '\u25B6\uFE0E';
+  mid.title = !watch ? 'Back to the start position' : playing !== null ? 'Pause' : 'Play';
   $('mbar').hidden = false;
 }
 $('mb-rback').onclick = () => look(-1, 2);
 $('mb-tback').onclick = () => look(-1, 1);
 $('mb-tnext').onclick = () => { if (replay) look(1, 1); };
 $('mb-rnext').onclick = () => { if (replay) look(1, 2); };
-// la mijloc: in meci te aduce la prezent, in reluare la inceput
-$('mb-live').onclick = () => { if (replay) replay.live ? leaveReview() : goFrame(0); };
+// la mijloc: in meci te aduce la prezent, in reluare porneste / opreste redarea
+$('mb-live').onclick = () => { if (replay) replay.live ? leaveReview() : togglePlay(); };
 
 /* ---------- reluarea partidei ---------- */
 function showReplay(game) {
   if (!game.frames.length) return;
   clearTimeout(timer); clearTimeout(autoTimer);
-  leave(); dropFlights();
+  stopPlay(); leave(); dropFlights();
   frames = game.frames; colors = colorsFor(game.me);
+  (game.times || []).forEach((t, i) => { if (t) frameTime.set(frames[i], t); });
   replay = { me: game.me, last: T.G, i: 0 };
   $('cover').hidden = true;
   goFrame(0);
@@ -1355,7 +1385,7 @@ function goFrame(i) {
   replay.i = i; T.restore(JSON.parse(frames[i])); reset(); say(''); render();
 }
 function exitReplay() {
-  dropFlights();
+  stopPlay(); dropFlights();
   T.restore(replay.last); replay = null; busy = false; $('mbar').hidden = true;
   $('cover').hidden = false;   // inapoi la ecranul de final, neschimbat
 }
@@ -1697,7 +1727,7 @@ function finishMatch(score) {
   const cards = T.G.log.filter(l => l.startsWith(mine)).map(l => parseInt(l.slice(mine.length), 10));
   const account = A.record({ mode: match.mode, opponent: match.opponent, foe: match.foe, score, turns: T.G.turnNo, cards });
   match = null;
-  lastGame = { frames: frames.slice(), me };
+  lastGame = { frames: frames.slice(), me, times: timesOf(frames) };
   if (account) keepGame(account.history[0].date, lastGame);
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -2111,6 +2141,7 @@ function peerHandlers(isHost, code, joined, rules) {
           // ramai unde te uiti; partida se actualizeaza dedesubt
           T.restore(m.state); online.sent = JSON.stringify(T.save());
           replay.last = T.G; frames.push(JSON.stringify(Object.assign({}, T.G, { history: [] })));
+          frameTime.set(frames[frames.length - 1], clock.slice());
           T.restore(JSON.parse(frames[replay.i]));
           return;
         }
@@ -2239,7 +2270,7 @@ function keep(left) {
   const G = replay ? replay.last : T.G;
   if (G.winner !== null) return;
   if (online && online.room) setUrl('match=' + online.room + '-' + online.me);
-  const data = { at: Date.now(), tab: TAB, left, match, clock, vsAI, frames, state: T.save(G),
+  const data = { at: Date.now(), tab: TAB, left, match, clock, vsAI, frames, times: timesOf(frames), state: T.save(G),
     online: online && { me: online.me, room: online.room, seq: online.seq } };
   try { localStorage.setItem(KEPT, JSON.stringify(data)); }
   catch (e) {
@@ -2302,7 +2333,7 @@ function comeBack() {
   const away = Date.now() - d.at;
   if (d.tab !== TAB && !d.left && away < 4000) return;   // meciul e deschis in alta fereastra
   forget();
-  match = d.match; vsAI = d.vsAI; frames = d.frames || []; T.restore(d.state);
+  match = d.match; vsAI = d.vsAI; frames = d.frames || []; (d.times || []).forEach((t, i) => { if (t) frameTime.set(frames[i], t); }); T.restore(d.state);
   const me = d.online ? d.online.me : HUMAN;
   online = d.online && { me, room: d.online.room, seq: d.online.seq, sent: JSON.stringify(T.save()), waiting: null };
   if (away > BACK) { finishMatch(0); online = null; return openLink(); }
