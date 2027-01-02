@@ -140,6 +140,14 @@ button:disabled{opacity:.4;cursor:default}
 #side .bigcard{width:100%;margin:0}
 .phase{color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:1px}
 .guide #msg:not(:empty)+.hint{display:none}
+/* tutorial: panoul din dreapta ia toata coloana */
+body.tut #log,body.tut #mbar{display:none}
+body.tut .guide{height:auto;bottom:12px;justify-content:flex-start;overflow:auto}
+body.tut .guide #msg:not(:empty)+.hint{display:block}
+body.tut .hint{text-align:left;font-size:13px;line-height:1.45}
+.tutb{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.well{color:var(--gold);font-weight:700;margin-top:8px}
+@media (max-height:520px){body.tut .hint{font-size:11px;line-height:1.3}.tutb{gap:3px;margin-top:5px}.tutb button{padding:3px;font-size:11px}}
 .pile.ok{cursor:pointer}
 .pile.ok img{opacity:1}
 #report{position:fixed;inset:0;background:#0d0b12;z-index:11;overflow:auto;padding:24px;user-select:text}
@@ -930,7 +938,7 @@ function autoAttack() {
 }
 function autoStep() {
   const G = T.G;
-  if (busy || G.winner !== null || G.discard || pend !== null || !$('cover').hidden) return;
+  if (tut || busy || G.winner !== null || G.discard || pend !== null || !$('cover').hidden) return;
   // atacul cu mai multe pe linie incheie tura, imediat ce s-a calculat apararea
   if (!G.pending && T.spent()) { reset(); endBtn.onclick(); return; }
   if (atk.length) {
@@ -1255,7 +1263,8 @@ function render() {
   if (replay) return;
   const frame = JSON.stringify(Object.assign({}, G, { history: [] }));
   if (frame !== frames[frames.length - 1]) { frames.push(frame); frameTime.set(frame, clock.slice()); }
-  if (G.winner !== null) { closeDead(); endScreen(); }
+  if (tut) tutGuide();
+  else if (G.winner !== null) { closeDead(); endScreen(); }
   else if (!busy) autoTimer = setTimeout(autoStep, stepDelay());
   if (online) sync();
 }
@@ -1413,10 +1422,11 @@ function keepGame(date, game) {
   });
 }
 let lastGame = null;   // partida abia terminata
-function resultScreen(score, game, back, note = '') {
+function resultScreen(score, game, back, note = '', again = null) {
   const c = $('cover'); c.hidden = false;
   c.innerHTML = `<h1 class="result ${score === 1 ? 'won' : score === 0 ? 'lost' : ''}">${score === 1 ? 'YOU WIN' : score === 0 ? 'YOU LOSE' : 'DRAW'}</h1>
-    <div class="menu"><button id="anz" ${game ? '' : 'disabled'}>Replay</button><button id="again">Back</button></div><div class="row">${note}</div>`;
+    <div class="menu">${again ? '<button id="rematch">Rematch</button>' : ''}<button id="anz" ${game ? '' : 'disabled'}>Replay</button><button id="again">Back</button></div><div class="row" id="rnote">${note}</div>`;
+  if (again) $('rematch').onclick = again;
   $('anz').onclick = () => showReplay(game);
   $('again').onclick = back;
 }
@@ -1426,13 +1436,140 @@ async function openGame(h) {
 }
 function endScreen() {
   const score = T.G.winner === -1 ? 0.5 : T.G.winner === (online ? online.me : HUMAN) ? 1 : 0;
+  // ecranul e deja pus: nu-l reface (ar disparea revansa)
+  if (!match && !$('cover').hidden && $('rematch')) return;
+  const again = rematch();   // inainte de finishMatch, care inchide meciul
   finishMatch(score);
-  resultScreen(score, lastGame, menu);
+  resultScreen(score, lastGame, menu, online && online.theirs ? 'Your opponent wants a rematch.' : '', again);
+}
+// revansa: cu calculatorul incepe pe loc, online doar dupa ce o cer amandoi
+function rematch() {
+  if (!match) return null;
+  const rules = T.tidy(T.G.rules), level = match.level;
+  if (!online) return () => { $('cover').hidden = true; start(true, rules, level); };
+  online.last = { rules, mode: match.mode, name: match.foe.name };
+  return () => {
+    online.again = true;
+    $('rematch').disabled = true; $('rematch').textContent = 'Waiting for opponent…';
+    TektonNet.send({ t: 'again', profile: profile() });
+    againGo();
+  };
+}
+// cand au cerut amandoi, cel care a gazduit imparte din nou
+function againGo() {
+  if (!online || !online.again || !online.theirs || online.me !== 0) return;
+  const { rules, mode, name } = online.last, foe = foeOf(online.theirs, name), room = online.room;
+  if (replay) exitReplay();
+  beginOnline(0); online.room = room;
+  const names = [myName() || 'Player 1', foe.name];
+  if (names[0] === names[1]) names[1] += ' (2)';
+  T.newGame(null, names, [true, true], [myDeck_(), foe.deck], rules);
+  startClock();
+  match = { mode: T.custom() ? 'Custom' : mode === 'Custom' ? 'Host' : mode, opponent: foe.name, foe };
+  TektonNet.send({ t: 'start', state: T.save(), profile: profile(), room });
+  nextTurn();
 }
 function pass() {
   clearTimeout(autoTimer);
   $('board').textContent = ''; hide();
   cover(T.G.players[T.G.cur].name + "'s turn", "I'm ready", render);
+}
+/* ---------- tutorial: lectii scriptate, cu masa si carti presetate ---------- */
+// fiecare lectie: masa ei, ce scrie in dreapta si cand e gata (done). Fara done = doar citesti.
+// me / foe: hand, coins, mana, life, f = { linie: { c: [carti sau [carte, extra]], s: structura } }
+const LESSONS = [
+  { title: 'Welcome', text: 'Tekton is a duel on <b>4 lines</b>. Bring your opponent from 20 Life to 0. Your side is at the bottom. Each lesson sets up the table and tells you what to do here.' },
+  { title: 'Untap', phase: 'untap', text: 'A turn starts by untapping. Your creature attacked last turn, so it lies sideways. <b>Click it</b> to untap it.',
+    me: { f: { 1: { c: [[1, { tapped: true, lastAtk: 4 }]] } } }, done: G => G.phase !== 'untap' },
+  { title: 'Draw', phase: 'draw', text: '<b>Click your Deck</b> to draw a card. You also get <b>1 Soul Coin</b> (the round yellow number) and <b>1 Mana</b> (the green one).',
+    done: G => G.phase === 'play' },
+  { title: 'Creatures', text: 'Creatures cost Soul Coins. <b>Move the mouse down</b> to your hand, click <b>Deer</b>, then click one of your <b>Creatures</b> squares.',
+    me: { hand: [1], coins: 1 }, done: (G, me) => me.field.some(l => l.cs.length) },
+  { title: 'Structures', text: 'Structures are free. Put <b>Desert</b> on a <b>Structure</b> square. The line takes the colour of its element, and the structure is hit before your Life.',
+    me: { hand: [91], f: { 0: { c: [1] } } }, done: (G, me) => me.field.some(l => l.s) },
+  { title: 'Sacrifice', text: '<b>Wolf</b> costs 2 and you have 1 Soul Coin. Click <b>Wolf</b>, then click your <b>Mouse</b> to sacrifice it for 1 coin. When the card lights up, place it. A creature played this turn can’t be sacrificed.',
+    me: { hand: [25], coins: 1, f: { 0: { c: [4] } } }, done: (G, me) => me.field.some(l => l.cs.some(c => c.id === 25)) },
+  { title: 'Attack', text: '<b>Click Deer</b> to choose it, then press <b>Attack</b>. It hits straight ahead: with nothing in the way, your opponent loses Life. A new creature waits one turn before it can attack.',
+    me: { f: { 1: { c: [1] } } }, done: (G, me, foe) => foe.life < 20 },
+  { title: 'Hitting a structure', text: 'Attack with <b>Wolf</b>. No creature blocks the line, so the hit lands on the <b>structure</b> first. Damage stays on it; at 0 Health it breaks.',
+    me: { f: { 2: { c: [25] } } }, foe: { f: { 2: { s: 91 } } }, done: (G, me, foe) => foe.field[2].s.wounds > 0 },
+  { title: 'Elements', text: '<b>Fire can’t attack Water</b> without a Fire structure on its line (Water → Wind → Earth → Fire work the same way). Put <b>Vulcano</b> under your Fire Golem, then attack with it.',
+    me: { hand: [97], f: { 0: { c: [24] } } }, foe: { f: { 0: { c: [28] } } }, done: (G, me, foe) => !foe.field[0].cs.length },
+  { title: 'Defending', attacker: 1, text: 'Your opponent attacks with <b>Wolf</b>. <b>Click your Treefolk</b> to block, then press <b>Block</b>. The attacker strikes first, Treefolk strikes back if it survives, and <b>wounds stay</b>.',
+    me: { f: { 1: { c: [26] } } }, foe: { f: { 1: { c: [25] } } }, done: (G, me, foe) => !G.pending && !foe.field[1].cs.length && me.life === 20 },
+  { title: 'Fast and Slow', attacker: 1, text: '<b>Fast</b> strikes first, <b>Slow</b> strikes last, even when defending. The attacking Lizard is Slow and your Eagle is Fast. <b>Click Eagle</b>, then press <b>Block</b>.',
+    me: { f: { 2: { c: [41] } } }, foe: { f: { 2: { c: [43] } } }, done: (G, me, foe) => !G.pending && !foe.field[2].cs.length && me.life === 20 },
+  { title: 'Flying and Fear', text: '<b>Ghost</b> has Flying: it can attack any line. <b>Click Ghost</b>, click an <b>empty</b> square on the other side, then press <b>Attack</b>. It also has Fear: it attacks only after it has been attacked (yours already was).',
+    me: { f: { 0: { c: [[47, { provoked: true }]] } } }, foe: { f: { 0: { c: [4] } } }, done: (G, me, foe) => foe.life < 20 },
+  { title: 'Artifacts', text: 'Artifacts cost Mana and stick to one creature. Click <b>Sword</b>, then click your Deer. <span class="tip">Right-click any card to see it big.</span>',
+    me: { hand: [51], mana: 2, f: { 1: { c: [1] } } }, done: (G, me) => me.field.some(l => l.cs.some(c => c.arts.length)) },
+  { title: 'Enchantments', text: 'An enchantment affects a whole line. Put <b>Moon Age</b> on the structure square under your Deer. With a structure it stays and helps creatures of the same element; without one it lasts one round.',
+    me: { hand: [85], mana: 3, f: { 1: { c: [1], s: 91 } } }, done: (G, me) => me.field.some(l => l.es.length) },
+  { title: 'Spells', text: 'Spells help only you. Click <b>Librarian</b>, then click it again to draw 2 cards.',
+    me: { hand: [63], mana: 2 }, done: (G, me) => !me.hand.includes(63) },
+  { title: 'Curses', text: 'Curses hit <b>both players</b>. Click <b>Strike</b>, then click the line with the creatures: each one there takes 1 damage.',
+    me: { hand: [73], mana: 2, f: { 1: { c: [26] } } }, foe: { f: { 1: { c: [8] } } }, done: (G, me, foe) => !foe.field[1].cs.length },
+  { title: 'More abilities', text: () => moreHelp(0, 5) },
+  { title: 'More abilities', text: () => moreHelp(5) },
+  { title: 'Finish him', text: 'Your opponent has <b>1 Life</b> left. Attack and win.',
+    me: { f: { 3: { c: [1] } } }, foe: { life: 1 }, done: G => G.winner !== null },
+];
+// abilitatile care n-au lectia lor, in doua bucati ca sa incapa si pe telefon
+const moreHelp = (from, to) => Object.entries(HELP).filter(([k]) => !['Fast', 'Slow', 'Flying', 'Fear'].includes(k)).slice(from, to).map(([k, v]) => `<b>${k}</b>: ${v}`).join('<br>');
+let tut = null;
+function lesson(i) {
+  clearTimeout(timer); clearTimeout(autoTimer); dropFlights(); closeDead();
+  const L = LESSONS[i];
+  tut = { i, done: false };
+  T.newGame(null, ['You', 'Opponent'], [true, false]);
+  const G = T.G;
+  let n = 5e9;
+  G.players.forEach((p, pi) => {
+    const s = (pi === HUMAN ? L.me : L.foe) || {};
+    Object.assign(p, { turns: 5, coins: s.coins || 0, mana: s.mana || 0, life: s.life || 20, hand: (s.hand || []).slice(), dead: [] });
+    p.field = [0, 1, 2, 3].map(li => {
+      const l = (s.f || {})[li] || {};
+      return { cs: (l.c || []).map(x => { const [id, more] = [].concat(x); return Object.assign({ uid: n++, id, wounds: 0, born: 2, arts: [], lastAtk: 0, tapped: false }, more); }),
+        s: l.s ? { id: l.s, wounds: 0, uid: n++, born: 2 } : null, es: [] };
+    });
+  });
+  Object.assign(G, { cur: L.attacker || HUMAN, turnNo: 9, phase: L.phase || 'play', log: [], logPh: [], history: [], pending: null, winner: null });
+  // lectiile de aparare: adversarul a atacat deja
+  if (L.attacker) T.attack(G.players[BOT].field.flatMap(l => l.cs.map(c => c.uid)));
+  vsAI = true; match = null; rec = []; turnRec = null; frames = []; lastGame = null; handUp = false; lastSnap = null; colors = colorsFor(0);
+  reset(); picks = []; aim = null; say(''); settle(); hide();
+  $('cover').hidden = true;
+  render();
+}
+function startTutorial() { leave(); document.body.classList.add('tut'); lesson(0); }
+// ce scrie in dreapta, cu butoanele de sub text
+function tutGuide() {
+  const L = LESSONS[tut.i], G = T.G, guide = $('guide');
+  if (!tut.done && L.done && L.done(G, G.players[HUMAN], G.players[BOT])) tut.done = true;
+  const last = tut.i === LESSONS.length - 1, ready = tut.done || !L.done;
+  guide.firstElementChild.textContent = `${tut.i + 1}/${LESSONS.length} · ${L.title}`;
+  const text = typeof L.text === 'function' ? L.text() : L.text;
+  guide.lastElementChild.innerHTML = `<div>${TOUCH ? text.replace(/Move the mouse down<\/b> to your hand, click/, 'Tap</b> your hand, then').replace(/Right-click any card/, 'Hold any card').replace(/click/g, 'tap').replace(/Click/g, 'Tap') : text}</div>
+    ${tut.done ? `<p class="well">${last ? '✔ You won! You know how to play.' : '✔ Well done!'}</p>` : ''}
+    <div class="tutb">${ready && !last ? '<button id="tnext">Next</button>' : ''}${ready && last ? '<button id="tplay">Play vs Computer</button>' : ''}
+    ${L.done ? '<button id="tagain">Restart lesson</button>' : ''}${tut.i ? '<button id="tprev">Previous</button>' : ''}<button id="tquit">Exit tutorial</button></div>`;
+  if ($('tnext')) on('tnext', () => lesson(tut.i + 1));
+  if ($('tplay')) on('tplay', () => { menu(); playMenu(); $('bot').click(); });
+  if ($('tagain')) on('tagain', () => lesson(tut.i));
+  if ($('tprev')) on('tprev', () => lesson(tut.i - 1));
+  on('tquit', menu);
+}
+// adversarul din tutorial face un singur lucru: se apara cu ce are pe linia atacata
+function tutFoe() {
+  const p = T.G.pending;
+  if (!p || T.G.cur !== HUMAN) return;
+  const blocks = {}, used = new Set();
+  p.uids.forEach(a => {
+    const ds = T.G.players[BOT].field[p.to[a]].cs.filter(c => !c.tapped && !used.has(c.uid)).map(c => c.uid);
+    ds.forEach(u => used.add(u));
+    if (ds.length) blocks[a] = ds;
+  });
+  T.block(blocks); after();
 }
 function start(ai, rules, level = 3000) {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); vsAI = ai; dropFlights(); colors = colorsFor(0); busy = false;
@@ -1446,6 +1583,7 @@ function nextTurn() {
 }
 // calculatorul: ataca / pune carti in tura lui si alege cine apara cand ataci tu
 function botStep() {
+  if (tut) return tutFoe();
   TektonAI.setLevel(match?.level ?? 3000);
   if (T.G.winner !== null) { busy = false; return render(); }
   if (T.G.discard) { TektonAI.discard(); return after(); }
@@ -1458,7 +1596,7 @@ function botStep() {
 }
 const screen = html => { closeDead(); const c = $('cover'); c.hidden = false; c.innerHTML = '<div class="logo"><img src="logo.png" alt="TEKTON"></div>' + html; };
 const on = (id, fn) => { $(id).onclick = fn; };
-function leave() { leaveReview(false); stopWaiting(); if (match && match.blank) match = null; setUrl(''); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
+function leave() { tut = null; document.body.classList.remove('tut'); leaveReview(false); stopWaiting(); if (match && match.blank) match = null; setUrl(''); timing = false; $('mbar').hidden = true; TektonNet.close(); online = null; }
 function menu() {
   clearTimeout(timer); clearTimeout(autoTimer); leave(); dropFlights();
   screen('<div class="menu"><button id="play">Play</button><button id="acc">Account</button><button id="score">Scoreboard</button><button id="set">Settings</button><button id="arch">Archive</button></div>');
@@ -1995,10 +2133,11 @@ function archive(title) {
 }
 function playMenu() {
   leave();
-  screen('<div class="menu"><button id="net">Online</button><button id="hst">Host</button><button id="bot">Computer</button><button id="bk">Back</button></div>');
+  screen('<div class="menu"><button id="net">Online</button><button id="hst">Host</button><button id="bot">Computer</button><button id="tutb">Tutorial</button><button id="bk">Back</button></div>');
   on('net', searchPlayer);
   on('hst', hostMenu);
   on('bot', () => rulesMenu('Start', (r, level) => { $('cover').hidden = true; start(true, r, level); }, playMenu));
+  on('tutb', startTutorial);
   on('bk', menu);
 }
 // regulile meciului, alese inainte de Host / Computer
@@ -2102,7 +2241,12 @@ function peerHandlers(isHost, code, joined, rules) {
         match = { mode: T.custom() ? 'Custom' : code ? 'Host' : 'Online', opponent: foe.name, foe };
         TektonNet.send({ t: 'start', state: T.save(), profile: profile(), room: online.room });
         nextTurn();
-      } else if (m.t === 'start' && !isHost && !online) {
+      } else if (m.t === 'again' && online) {
+        online.theirs = m;
+        if ($('rematch') && !online.again) $('rnote').textContent = 'Your opponent wants a rematch.';
+        againGo();
+      } else if (m.t === 'start' && (online ? online.again && online.me === 1 : !isHost)) {
+        if (replay) exitReplay();
         beginOnline(1);
         if (/^[A-Z0-9]{10}$/.test(m.room)) online.room = m.room;
         T.restore(m.state); online.sent = JSON.stringify(T.save());
@@ -2152,7 +2296,10 @@ function peerHandlers(isHost, code, joined, rules) {
     },
     closed: () => {
       if (!online) return waiting("Couldn't connect to the other player.");
-      if ((replay ? replay.last : T.G).winner !== null) return;
+      if ((replay ? replay.last : T.G).winner !== null) {
+        if ($('rematch')) { $('rematch').disabled = true; $('rematch').textContent = 'Opponent left'; }
+        return;
+      }
       rejoin();
     },
     fail: type => { if (!online) waiting(type === 'peer-unavailable' ? 'No game with that code.' : "Can't reach the online service. Check your internet."); }
@@ -2178,6 +2325,8 @@ $('end').onclick = () => {
   // de pe o tura a computerului: il lasi sa o joace din nou
   if (practice() && T.actor() === BOT && T.G.winner === null) { branch(); say(''); return after(); }
   if (busy || T.G.winner !== null || watching()) return;
+  // in tutorial nu se trece tura si nu se ia lovitura fara sa aperi
+  if (tut && (tut.done || (T.G.pending ? !picks.length : !atk.length && pend === null))) return say(T.G.pending ? 'Choose your blocker first.' : 'Follow the steps on the right.');
   if (T.G.pending) return doBlock();
   if (pend !== null) return say('Choose a line for the Flying creature first.');
   if (atk.length) return doAttack();
